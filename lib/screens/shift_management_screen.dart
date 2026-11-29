@@ -15,6 +15,7 @@ import 'package:shiftsleep/services/delete_dialog_selection.dart';  // N140 4/4
 import 'package:shiftsleep/services/shift_draft.dart';  // N140
 import 'package:shiftsleep/services/shift_load.dart';  // N118
 import 'package:shiftsleep/screens/calendar_event_screen.dart';
+import 'package:shiftsleep/screens/shift_pattern_screen.dart';  // N218
 import 'package:shiftsleep/widgets/vacation_stats_widget.dart';
 import 'package:shiftsleep/constants/calendar_range.dart';
 
@@ -38,6 +39,63 @@ Map<DateTime, ShiftPatternModel> shiftPatternsOf(Map<DateTime, ShiftData> shiftM
     for (final entry in shiftMap.entries)
       if (entry.value.pattern != null) entry.key: entry.value.pattern!,
   };
+}
+
+/// N218：この画面がコードで作るパターン（休日・有休・半休）の id。DB から読んだ行のうち、これらは飛ばす
+const Set<String> builtInPatternIds = {
+  'default_dayoff',
+  'default_vacation_1day',
+  'default_vacation_half',
+};
+
+/// N218：画面のパターン一覧から、コードで作った休日・有休・半休を除く（並びは変えない）
+/// 残るのは DB から読んだ、ユーザーが作ったパターンだけで、ホームの _patterns（getAllPatterns）と同じ形になる
+/// シフト体系登録は登録済みのチップで時刻に ! を付けており、時刻のない有休・半休を渡すと落ちる
+/// 詳細確認のダイアログに有休・半休が出ると、有休の日数（_vacationMap）を変えずにシフトだけ有休になる
+List<ShiftPatternModel> registeredPatternsOf(List<ShiftPatternModel> patterns) =>
+    patterns.where((p) => !builtInPatternIds.contains(p.id)).toList();
+
+/// N218：パターン選択のいちばん最後に置く「＋」（押すとシフト体系登録を開く）
+/// 形・大きさはパターンのチップ（_buildPatternButton の選んでいないとき）と同じにする
+class AddPatternChip extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const AddPatternChip({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppColors.primaryGradientStart;
+    return Semantics(
+      button: true,
+      label: 'シフト体系を追加',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(AppDimensions.borderRadiusSmall),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.paddingSmall, vertical: 6.0),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              border: Border.all(color: color.withValues(alpha: 0.5), width: 1.0),
+              borderRadius: BorderRadius.circular(AppDimensions.borderRadiusSmall),
+            ),
+            // 読み上げは「シフト体系を追加」だけにする（記号の「＋」は読ませない）
+            child: ExcludeSemantics(
+              child: Text(
+                '＋',
+                style: AppTextStyles.bodyTextStyle.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ShiftManagementScreen extends StatefulWidget {
@@ -76,6 +134,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
   // N118：読み込みに失敗している部分（空でないあいだは登録・保存を止め、バナーを出す）
   final Set<ShiftLoadPart> _loadFailures = {};
   bool _isReloading = false;  // N118：［再読み込み］の処理中
+  bool _isOpeningPatternScreen = false;  // N218：「＋」でシフト体系登録を開いているあいだ
   // N140：この State で最後に DB から読めた内容（基準）。一度も読めていないあいだは null
   Map<DateTime, ShiftPatternModel>? _baseShifts;
   bool _patternsLoaded = false;  // N140：この State でパターンを読めたか
@@ -441,9 +500,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
       ];
 
       for (final dbPattern in dbPatterns) {
-        if (dbPattern.id != 'default_dayoff' &&
-            dbPattern.id != 'default_vacation_1day' &&
-            dbPattern.id != 'default_vacation_half') {
+        if (!builtInPatternIds.contains(dbPattern.id)) {  // N218
           _patterns.add(dbPattern);
         }
       }
@@ -640,6 +697,66 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
         ),
       ),
     );
+  }
+
+  /// N218：パターンのチップの並び（カレンダー・範囲指定で共通）。いちばん最後に「＋」を置く
+  Widget _buildPatternChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          ..._patterns.map((pattern) {
+            return Padding(
+              padding: const EdgeInsets.only(right: AppDimensions.paddingSmall),
+              child: _buildPatternButton(pattern),
+            );
+          }),
+          AddPatternChip(onPressed: _openPatternRegistration),
+        ],
+      ),
+    );
+  }
+
+  /// N218：ホームの「シフト体系登録」と同じ画面を開き、戻ったらパターンとシフトを読み直す
+  /// 選んでいるパターンは変えない（削除されていたときだけ外す）
+  Future<void> _openPatternRegistration() async {
+    if (_isOpeningPatternScreen) return;  // 二度押しで 2 枚開かないように
+    _isOpeningPatternScreen = true;
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ShiftPatternScreen(
+            mode: ShiftPatternMode.register,
+            existingPatterns: registeredPatternsOf(_patterns),  // ホームと同じ形（ユーザーのパターンだけ）
+          ),
+        ),
+      );
+    } finally {
+      _isOpeningPatternScreen = false;
+    }
+    if (!mounted) return;
+    // 戻り値（1・パターンの一覧・null）にかかわらず DB から読み直す
+    await _reloadPatternsAndShifts();
+  }
+
+  /// N218：パターン → シフトの順に読み直す（削除されたパターンの未確定は loadShifts の合わせ方で外れる）
+  /// 失敗と衝突の知らせは 1 つにまとめる
+  Future<void> _reloadPatternsAndShifts() async {
+    final failed = <ShiftLoadPart>{};
+    if (await _loadPatterns() != null) {
+      failed.add(ShiftLoadPart.patterns);
+    } else if (mounted) {
+      // 選んでいるパターンを、読み直した一覧の同じ id のものに差し替える（なければ外す）
+      final selectedId = _selectedPattern?.id;
+      if (selectedId != null) {
+        final matches = _patterns.where((p) => p.id == selectedId);
+        setState(() => _selectedPattern = matches.isEmpty ? null : matches.first);
+      }
+    }
+    final shifts = await _loadShiftsQuiet();
+    if (shifts.error != null) failed.add(ShiftLoadPart.shifts);
+    _showLoadBatchNotice(failed, mergeNotice: shifts.notice);
   }
 
   Widget _buildCalendarInputMethod(ShiftDraft draft, VacationDraft vacationDraft) {
@@ -902,19 +1019,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
         const SizedBox(height: AppDimensions.paddingMedium),
 
 
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              ..._patterns.map((pattern) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppDimensions.paddingSmall),
-                  child: _buildPatternButton(pattern),
-                );
-              }).toList(),
-            ],
-          ),
-        ),
+        _buildPatternChips(),  // N218
         const SizedBox(height: AppDimensions.paddingMedium),
 
         SizedBox(
@@ -925,7 +1030,8 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
                     if (!_ensureLoaded()) return;  // N118
                     if (!_ensureBaseLoaded()) return;  // N140
                     if (widget.onNavigateToDetails != null) {
-                      final result = widget.onNavigateToDetails!(_shiftMap, widget.patterns);
+                      // N218：「＋」で足したパターンも詳細確認で選べるように、この画面で読んだ一覧を渡す（ホームと同じ形）
+                      final result = widget.onNavigateToDetails!(_shiftMap, registeredPatternsOf(_patterns));
                       if (result is Future) {
                         result.then((value) {
                           if (value == true) {
@@ -1206,19 +1312,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
           ],
         ),
         const SizedBox(height: AppDimensions.paddingMedium),   // Line 660 の上
-        SingleChildScrollView(                                  // Line 647
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              ..._patterns.map((pattern) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppDimensions.paddingSmall),
-                  child: _buildPatternButton(pattern),
-                );
-              }).toList(),
-            ],
-          ),
-        ), // SingleChildScrollView                            // Line 659
+        _buildPatternChips(),  // N218
         const SizedBox(height: AppDimensions.paddingMedium),   // Line 660
         
         const SizedBox(height: AppDimensions.paddingMedium),
@@ -1251,7 +1345,8 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
                     if (!_ensureLoaded()) return;  // N118
                     if (!_ensureBaseLoaded()) return;  // N140
                     if (widget.onNavigateToDetails != null) {
-                      final result = await widget.onNavigateToDetails!(_shiftMap, widget.patterns);
+                      // N218：「＋」で足したパターンも詳細確認で選べるように、この画面で読んだ一覧を渡す（ホームと同じ形）
+                      final result = await widget.onNavigateToDetails!(_shiftMap, registeredPatternsOf(_patterns));
                       if (result is Future) {
                         result.then((value) {
                           if (value == true) {
