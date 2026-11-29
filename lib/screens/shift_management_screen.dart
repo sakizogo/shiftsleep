@@ -14,6 +14,7 @@ import 'package:shiftsleep/services/calendar_cell_layout.dart';  // N51 F
 import 'package:shiftsleep/services/delete_dialog_selection.dart';  // N140 4/4
 import 'package:shiftsleep/services/shift_draft.dart';  // N140
 import 'package:shiftsleep/services/shift_load.dart';  // N118
+import 'package:shiftsleep/services/range_weekday_filter.dart';  // N219
 import 'package:shiftsleep/screens/calendar_event_screen.dart';
 import 'package:shiftsleep/screens/shift_pattern_screen.dart';  // N218
 import 'package:shiftsleep/widgets/vacation_stats_widget.dart';
@@ -98,6 +99,126 @@ class AddPatternChip extends StatelessWidget {
   }
 }
 
+/// N219：範囲指定で入れる曜日の選択（月〜日のチップ・複数選択と、［毎日］［平日］［土日］）
+/// 大きい文字でもはみ出さないように Wrap で折り返す。選んだかどうかは塗りつぶし・太字でも示す（色だけに頼らない）
+class RangeWeekdaySelector extends StatelessWidget {
+  final Set<int> selected;
+  final ValueChanged<Set<int>> onChanged;
+
+  const RangeWeekdaySelector({super.key, required this.selected, required this.onChanged});
+
+  static const double _gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('曜日（選んだ曜日の日だけに入れます）',
+            style: AppTextStyles.bodyTextStyle.copyWith(fontWeight: FontWeight.w500, fontSize: 12)),
+        const SizedBox(height: 6.0),
+        Wrap(
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [
+            for (var weekday = DateTime.monday; weekday <= DateTime.sunday; weekday++)
+              _buildChip(
+                label: weekdayShortLabels[weekday - 1],
+                semanticsLabel: weekdayFullLabel(weekday),
+                isSelected: selected.contains(weekday),
+                onTap: () {
+                  final next = Set<int>.of(selected);
+                  if (!next.remove(weekday)) next.add(weekday);
+                  onChanged(next);
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: _gap),
+        Wrap(
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [
+            for (final preset in [('毎日', everyWeekday), ('平日', weekdaysMonToFri), ('土日', weekendDays)])
+              _buildChip(
+                label: preset.$1,
+                semanticsLabel: '${preset.$1}を選ぶ',
+                isSelected: _sameSet(selected, preset.$2),
+                onTap: () => onChanged(Set<int>.of(preset.$2)),
+                outlinedWhenSelected: true,
+              ),
+          ],
+        ),
+        if (selected.isEmpty) ...[
+          const SizedBox(height: _gap),
+          Text(
+            '⚠️ $noWeekdaySelectedHint',
+            style: AppTextStyles.bodyTextStyle.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.warningRed,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static bool _sameSet(Set<int> a, Set<int> b) => a.length == b.length && a.containsAll(b);
+
+  /// 曜日のチップ・まとめて選ぶボタン（押せる大きさは 40 以上）
+  /// outlinedWhenSelected：まとめて選ぶボタンは、今の選び方と同じときに枠を太くするだけ（曜日のチップと見分ける）
+  Widget _buildChip({
+    required String label,
+    required String semanticsLabel,
+    required bool isSelected,
+    required VoidCallback onTap,
+    bool outlinedWhenSelected = false,
+  }) {
+    final color = AppColors.primaryGradientStart;
+    final filled = isSelected && !outlinedWhenSelected;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: semanticsLabel,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppDimensions.borderRadiusSmall),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
+            decoration: BoxDecoration(
+              color: filled ? color : (isSelected ? color.withValues(alpha: 0.1) : Colors.white),
+              border: Border.all(
+                color: isSelected ? color : AppColors.borderDefault,
+                width: isSelected ? 2.0 : 1.0,
+              ),
+              borderRadius: BorderRadius.circular(AppDimensions.borderRadiusSmall),
+            ),
+            // alignment を使うと Wrap の中で横いっぱいに広がるので、文字の大きさに合わせて真ん中に置く
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: AppTextStyles.bodyTextStyle.copyWith(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: filled ? Colors.white : (isSelected ? color : AppColors.textSecondary),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ShiftManagementScreen extends StatefulWidget {
   final List<ShiftPatternModel> patterns;
   final Function(Map<DateTime, ShiftData>, List<ShiftPatternModel>)? onNavigateToDetails;
@@ -126,6 +247,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
   ShiftPatternModel? _selectedPattern;
   DateTime? _rangeStartDate;
   DateTime? _rangeEndDate;
+  Set<int> _rangeWeekdays = everyWeekday;  // N219：範囲指定で入れる曜日（最初は全部＝今までと同じ）
   late ShiftPatternModel _defaultDayOffPattern;
   late ShiftPatternModel _defaultVacation1Day;
   late ShiftPatternModel _defaultVacationHalf;
@@ -1251,6 +1373,11 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
 
   Widget _buildRangeInputMethod(int pendingDays) {
     final canProceed = canProceedToConfirm(totalDays: _shiftMap.length, pendingDays: pendingDays);  // N140 2/4・3/4
+    // N219：曜日が 1 つもないときも押せない（説明は RangeWeekdaySelector の下に出る）
+    final canApplyRange = _rangeStartDate != null &&
+        _rangeEndDate != null &&
+        _selectedPattern != null &&
+        _rangeWeekdays.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1311,6 +1438,12 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
             ),
           ],
         ),
+        const SizedBox(height: AppDimensions.paddingMedium),
+        // N219：期間の中の、選んだ曜日の日だけに入れる
+        RangeWeekdaySelector(
+          selected: _rangeWeekdays,
+          onChanged: (weekdays) => setState(() => _rangeWeekdays = weekdays),
+        ),
         const SizedBox(height: AppDimensions.paddingMedium),   // Line 660 の上
         _buildPatternChips(),  // N218
         const SizedBox(height: AppDimensions.paddingMedium),   // Line 660
@@ -1321,16 +1454,14 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _rangeStartDate != null && _rangeEndDate != null && _selectedPattern != null
-                ? _applyRangeShift
-                : null,
+            onPressed: canApplyRange ? _applyRangeShift : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _rangeStartDate != null && _rangeEndDate != null && _selectedPattern != null ? AppColors.primaryGradientStart : AppColors.borderDefault,
+              backgroundColor: canApplyRange ? AppColors.primaryGradientStart : AppColors.borderDefault,
               padding: EdgeInsets.symmetric(vertical: AppDimensions.paddingSmall),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppDimensions.borderRadiusSmall)),
             ),
             child: Text('範囲適用', style: AppTextStyles.bodyTextStyle.copyWith(
-              color: _rangeStartDate != null && _rangeEndDate != null && _selectedPattern != null ? Colors.white : AppColors.textMuted,
+              color: canApplyRange ? Colors.white : AppColors.textMuted,
               fontWeight: FontWeight.w600,
               fontSize: 14,
             )),
@@ -1425,14 +1556,20 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
         );
         return;
       }
-      _applyRangeDays(_selectedPattern!, _rangeStartDate!, _rangeEndDate!);
+      // N219：期間の中の、選んだ曜日の日だけ（曜日が空のときはボタンを押せないが念のため止める）
+      final dates = datesInRangeOnWeekdays(_rangeStartDate!, _rangeEndDate!, _rangeWeekdays);
+      if (dates.isEmpty) {
+        _showTapError(_rangeWeekdays.isEmpty ? '⚠️ $noWeekdaySelectedHint' : noMatchingWeekdayMessage);
+        return;
+      }
+      _applyRangeDays(_selectedPattern!, dates);
     }
 
   /// 期間の日を 1 日ずつ入れる
   /// N140 3/4：シフトも有休・半休も DB には書かず、未確定にする（確定のときに書く）
   /// DB に書かないので途中で失敗することはなく、State が途中で消えることもない（N93 の途中失敗の処理はなくした）
-  void _applyRangeDays(ShiftPatternModel pattern, DateTime rangeStart, DateTime rangeEnd) {
-    DateTime current = rangeStart;
+  /// N219：入れる日は呼び出し元で曜日を絞ったリスト（1 日ずつの扱いは今までと同じ）
+  void _applyRangeDays(ShiftPatternModel pattern, List<DateTime> dates) {
     // N100：有休で置き換えた今日以降の出勤の日数（保存で出勤前アラームが取り消されるので案内する）
     // 半休はシフトと共存させるので置き換えず、数えない
     final isFullVacation = pattern.patternType == ShiftType.vacation;
@@ -1442,8 +1579,8 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
     var replacedWorkDays = 0;
     // setState の中で書き換える（終わったら件数もバッジへ伝わる）
     setState(() {
-      while (!current.isAfter(rangeEnd)) {
-        final normalized = DateTime(current.year, current.month, current.day);
+      for (final date in dates) {
+        final normalized = DateTime(date.year, date.month, date.day);
         final replacesWork = isFullVacation &&
             !normalized.isBefore(today) &&
             _shiftMap[normalized]?.pattern?.patternType == ShiftType.work;
@@ -1464,10 +1601,9 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
         }
 
         if (replacesWork) replacedWorkDays++;
-        current = current.add(const Duration(days: 1));
       }
     });
-    final rangeDays = rangeEnd.difference(rangeStart).inDays + 1;
+    final rangeDays = dates.length;  // N219：実際に入れた日数
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -1667,6 +1803,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
       _selectedPattern = null;
       _rangeStartDate = null;
       _rangeEndDate = null;
+      _rangeWeekdays = everyWeekday;  // N219
       _selectedInputMethod = 0;
       final now = DateTime.now();
       _focusedDay = DateTime(now.year, now.month, 1);
