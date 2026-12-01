@@ -6,4 +6,5 @@
     <exclude domain="sharedpref" path="scheduled_notifications.xml" />
     <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
     <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+    <exclude domain="root" path="app_flutter" />
 </full-backup-content>

@@ -9,11 +9,13 @@
         <exclude domain="sharedpref" path="scheduled_notifications.xml" />
         <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
         <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+        <exclude domain="root" path="app_flutter" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="shiftsleep_native_alarms.xml" />
         <exclude domain="sharedpref" path="scheduled_notifications.xml" />
         <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
         <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+        <exclude domain="root" path="app_flutter" />
     </device-transfer>
 </data-extraction-rules>
