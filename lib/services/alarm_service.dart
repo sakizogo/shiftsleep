@@ -416,6 +416,34 @@ class AlarmService {
     }
   }
 
+  /// N222 2/4: バックアップから戻った目印（no_backup）があるか（消さない。消すのは clearRestoreMarker）
+  ///    Android のときだけ（ほかは false）。例外は外に出さず、失敗したら「目印なし」（false）にする
+  static Future<bool> takeRestoreMarker() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final hasMarker = await _methodChannel.invokeMethod<bool>('takeRestoreMarker') ?? false;
+      debugPrint('📦 [AlarmService] 復元の目印: $hasMarker');
+      return hasMarker;
+    } catch (e) {
+      debugPrint('❌ [AlarmService] 復元の目印を確かめられなかったため、目印なしにします: $e');
+      return false;
+    }
+  }
+
+  /// N222 2/4: 復元の目印を消す。Android のときだけ（ほかは true）
+  ///    戻り値 true=消せた・もともとない / false=消せなかった。例外は外に出さない
+  static Future<bool> clearRestoreMarker() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final cleared = await _methodChannel.invokeMethod<bool>('clearRestoreMarker') ?? false;
+      debugPrint('📦 [AlarmService] 復元の目印を消す: $cleared');
+      return cleared;
+    } catch (e) {
+      debugPrint('❌ [AlarmService] 復元の目印を消せませんでした: $e');
+      return false;
+    }
+  }
+
   /// N181: cancelAllAlarms の件数の Map から、全部取り消せたかを決める（failed が 0 のときだけ true）
   @visibleForTesting
   static bool cancelAllSucceeded(Map<String, int>? counts) => counts != null && counts['failed'] == 0;
