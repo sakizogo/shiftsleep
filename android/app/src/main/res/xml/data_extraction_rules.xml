@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N222：Android 12 以降の自動バックアップ・機種変更時の転送の除外ルール -->
+<!-- DB（shiftsleep.db）と FlutterSharedPreferences は記録を引き継ぐため残す -->
+<!-- 外すのは端末ごとのもの：アラームの控え・flutter_local_notifications の予約と控え -->
+<data-extraction-rules>
+    <!-- 暗号化できない端末（画面ロックなし）では Google アカウントへバックアップしない -->
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <exclude domain="sharedpref" path="shiftsleep_native_alarms.xml" />
+        <exclude domain="sharedpref" path="scheduled_notifications.xml" />
+        <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
+        <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="shiftsleep_native_alarms.xml" />
+        <exclude domain="sharedpref" path="scheduled_notifications.xml" />
+        <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
+        <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+    </device-transfer>
+</data-extraction-rules>
