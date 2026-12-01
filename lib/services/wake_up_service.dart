@@ -120,7 +120,7 @@ class WakeUpService {
   static set shiftRepositoryForTest(ShiftRepository repository) => _shiftRepository = repository;
 
   // AlarmReceiver.kt が "flutter.alarm_stopped_at_ms" として保存する停止時刻（ミリ秒）
-  static const String _alarmStoppedAtKey = 'alarm_stopped_at_ms';
+  static const String alarmStoppedAtKey = 'alarm_stopped_at_ms';
   static bool _isProcessingPendingStop = false;
 
   /// N142：起床処理に失敗した停止時刻（⚠️ を 1 回だけ出す、タイマーではやり直さないために覚える）
@@ -306,7 +306,7 @@ class WakeUpService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
 
-      final stoppedAtMs = prefs.getInt(_alarmStoppedAtKey);
+      final stoppedAtMs = prefs.getInt(alarmStoppedAtKey);
       if (stoppedAtMs == null) {
         return PendingAlarmStopResult.notProcessed;
       }
@@ -369,7 +369,7 @@ class WakeUpService {
   static Future<void> _removeStoppedAt(SharedPreferences prefs) async {
     _failedStoppedAtMs = null;
     try {
-      if (!await prefs.remove(_alarmStoppedAtKey)) {
+      if (!await prefs.remove(alarmStoppedAtKey)) {
         debugPrint('[WakeUpService] ⚠️ 停止時刻のキーを消せませんでした');
       }
     } catch (e) {
