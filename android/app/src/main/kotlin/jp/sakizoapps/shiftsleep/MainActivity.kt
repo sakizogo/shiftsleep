@@ -70,6 +70,24 @@ class MainActivity: FlutterActivity() {
                         result.error("RESTORE_FAILED", "控えからの登録し直しに失敗", e.message)
                     }
                 }
+                "takeRestoreMarker" -> {
+                    // N222 2/4: バックアップから戻った目印があるか（消さない。消すのは clearRestoreMarker）
+                    try {
+                        result.success(ShiftSleepBackupAgent.hasRestoreMarker(this))
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "❌ 復元の目印を確かめられませんでした: ${e.message}")
+                        result.error("MARKER_READ_FAILED", "復元の目印を確かめられませんでした", e.message)
+                    }
+                }
+                "clearRestoreMarker" -> {
+                    // N222 2/4: 復元の目印を消す（true=消せた・もともとない / false=消せなかった）
+                    try {
+                        result.success(ShiftSleepBackupAgent.clearRestoreMarker(this))
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "❌ 復元の目印を消せませんでした: ${e.message}")
+                        result.error("MARKER_CLEAR_FAILED", "復元の目印を消せませんでした", e.message)
+                    }
+                }
                 "stopAlarm" -> {
                     // N129 2/2: 止められなかったら Dart に伝える（ホームの［止める］で ⚠️ を出すため）
                     if (stopAlarm()) {

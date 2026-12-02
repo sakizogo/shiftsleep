@@ -12,13 +12,13 @@ import 'alarm_service.dart';
 /// - 「起きる」で clear() → 今夜だけの予約のみ削除（最後に選んだ時刻と毎日設定は残す）
 class ManualWakeService {
   /// 今夜だけの予約（ISO8601 日時）
-  static const String _key = 'shiftsleep_manual_wake_at';
+  static const String activeKey = 'shiftsleep_manual_wake_at';
 
   /// 最後に選んだ時刻（"HH:mm"、clear() では消さない）
-  static const String _timeKey = 'shiftsleep_manual_wake_time';
+  static const String timeKey = 'shiftsleep_manual_wake_time';
 
   /// 毎日使用フラグ（bool、clear() では消さない）
-  static const String _dailyKey = 'shiftsleep_manual_wake_daily';
+  static const String dailyKey = 'shiftsleep_manual_wake_daily';
 
   /// 指定時刻が次に来る日時（今日のその時刻が過ぎていれば明日）
   static DateTime nextOccurrence(TimeOfDay time, {DateTime? from}) {
@@ -31,29 +31,29 @@ class ManualWakeService {
   static Future<void> save(TimeOfDay time) async {
     final target = nextOccurrence(time);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, target.toIso8601String());
-    await prefs.setString(_timeKey, _format(time));
+    await prefs.setString(activeKey, target.toIso8601String());
+    await prefs.setString(timeKey, _format(time));
     print('[ManualWake] 💾 手動起床時刻を保存: $target');
   }
 
   /// 毎日使用フラグを返す（未保存なら false）
   static Future<bool> isDaily() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_dailyKey) ?? false;
+    return prefs.getBool(dailyKey) ?? false;
   }
 
   /// 毎日使用フラグを保存（time があれば最後に選んだ時刻も保存）
   static Future<void> setDaily(bool enabled, {TimeOfDay? time}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_dailyKey, enabled);
+    await prefs.setBool(dailyKey, enabled);
     if (time != null) {
-      await prefs.setString(_timeKey, _format(time));
+      await prefs.setString(timeKey, _format(time));
     }
     print('[ManualWake] 🔁 毎日使用: ${enabled ? 'ON' : 'OFF'}');
 
     // ✅ N17: OFF にしたら毎日設定から登録した予約を消す（今夜だけの予約があれば有効なまま残す）
     if (!enabled) {
-      if (prefs.getString(_key) == null) {
+      if (prefs.getString(activeKey) == null) {
         print('[ManualWake] 🧹 今夜だけの予約がないため、毎日設定の手動起床アラームをキャンセル');
         await cancelTodayAndTomorrow();
       } else {
@@ -81,19 +81,19 @@ class ManualWakeService {
   /// ③ どちらもなければ null
   static Future<DateTime?> getActive() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_key);
+    final saved = prefs.getString(activeKey);
     if (saved != null) {
       final target = DateTime.tryParse(saved);
       if (target != null && target.isAfter(DateTime.now())) {
         print('[ManualWake] ✅ 有効な手動起床時刻: $target');
         return target;
       }
-      await prefs.remove(_key);
+      await prefs.remove(activeKey);
       print('[ManualWake] 🗑️ 期限切れの手動起床時刻を削除: $saved');
     }
 
-    final daily = prefs.getBool(_dailyKey) ?? false;
-    final time = _parse(prefs.getString(_timeKey));
+    final daily = prefs.getBool(dailyKey) ?? false;
+    final time = _parse(prefs.getString(timeKey));
     if (daily && time != null) {
       final target = nextOccurrence(time);
       print('[ManualWake] 🔁 毎日設定から手動起床時刻: $target');
@@ -105,7 +105,7 @@ class ManualWakeService {
   /// 今夜だけの予約を削除（「起きる」押下時）。最後に選んだ時刻と毎日設定は残す
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+    await prefs.remove(activeKey);
     print('[ManualWake] 🗑️ 手動起床時刻をクリア（毎日設定は残す）');
   }
 

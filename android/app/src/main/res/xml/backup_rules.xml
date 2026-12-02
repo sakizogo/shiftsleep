@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N222：Android 11 以前の自動バックアップの除外ルール（data_extraction_rules.xml と同じものを外す） -->
+<!-- DB（shiftsleep.db）と FlutterSharedPreferences は記録を引き継ぐため残す -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="shiftsleep_native_alarms.xml" />
+    <exclude domain="sharedpref" path="scheduled_notifications.xml" />
+    <exclude domain="sharedpref" path="notification_plugin_cache.xml" />
+    <exclude domain="sharedpref" path="flutter_local_notifications_plugin.xml" />
+    <exclude domain="root" path="app_flutter" />
+</full-backup-content>
