@@ -81,14 +81,16 @@ class TransferColumn {
 }
 
 /// 移すテーブル（maxRows は 1 行だけのテーブル用。null なら transferMaxRowsPerTable まで）
+/// uniqueDayColumn：日付ごとに 1 行のテーブルで、日付（年・月・日）が重ならないことを確かめる列
 class TransferTable {
   final String name;
   final List<TransferColumn> columns;
   final int? maxRows;
+  final String? uniqueDayColumn;
 
-  const TransferTable(this.name, this.columns, {this.maxRows});
+  const TransferTable(this.name, this.columns, {this.maxRows, this.uniqueDayColumn});
 
-  /// id の列があるか（あれば、テーブルの中で重ならないことを確かめる）
+  /// id の列があるか（あれば、テーブルの中で重ならないことを確かめる。null の id は確かめない）
   bool get hasId => columns.any((c) => c.name == 'id');
 }
 
@@ -120,13 +122,15 @@ const List<TransferTable> transferTables = [
     TransferColumn.dateTime('created_at'),
     TransferColumn.dateTime('updated_at'),
   ]),
+  // シフトを確定する処理（ShiftRepository.shiftRowsForSave）は id を入れない（N113）ので、id は null を許す
+  // 代わりに shift_date（日付ごとに 1 行）が重ならないことを確かめる
   TransferTable('shifts', [
-    TransferColumn.text('id'),
+    TransferColumn.text('id', nullable: true),
     TransferColumn.dateTime('shift_date'),
     TransferColumn.text('pattern_id'),
     TransferColumn.dateTime('created_at'),
     TransferColumn.dateTime('updated_at'),
-  ]),
+  ], uniqueDayColumn: 'shift_date'),
   TransferTable('calendar_events', [
     TransferColumn.text('id'),
     TransferColumn.dateTime('event_date'),
@@ -435,6 +439,7 @@ List<Map<String, Object?>> _parseTable(TransferTable table, Object? value, Set<S
   }
   final known = {for (final column in table.columns) column.name};
   final ids = <Object?>{};
+  final days = <String>{};
   final rows = <Map<String, Object?>>[];
   for (var i = 0; i < value.length; i++) {
     final raw = value[i];
@@ -446,9 +451,18 @@ List<Map<String, Object?>> _parseTable(TransferTable table, Object? value, Set<S
     final row = {for (final column in table.columns) column.name: _parseCell(column, raw, where)};
     if (table.hasId) {
       final id = row['id'];
-      if (!ids.add(id)) throw _Reject(TransferFileError.invalidData, '$where.id が重なっています');
+      // null の id（null を許す列だけ。shifts）は重なりとして扱わない
+      if (id != null && !ids.add(id)) throw _Reject(TransferFileError.invalidData, '$where.id が重なっています');
       if (table.name == 'shift_patterns' && transferReservedPatternIds.contains(id)) {
         throw _Reject(TransferFileError.invalidData, '$where.id が default のパターンと重なっています');
+      }
+    }
+    final dayColumn = table.uniqueDayColumn;
+    if (dayColumn != null) {
+      // 日時として読めることは _parseCell で確かめてある。時刻は捨てて年・月・日だけで比べる（toLocal() は通さない）
+      final date = DateTime.parse(row[dayColumn] as String);
+      if (!days.add('${date.year}-${date.month}-${date.day}')) {
+        throw _Reject(TransferFileError.invalidData, '$where.$dayColumn の日付が重なっています');
       }
     }
     rows.add(row);

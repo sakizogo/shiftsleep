@@ -169,8 +169,10 @@ Map<String, List<Map<String, Object?>>> _deviceRows({int? isPremiumUser = 1}) =>
           'start_time': '22:00', 'end_time': '07:00', 'color_index': 1, 'created_at': _t, 'updated_at': _t,
         },
       ],
+      // シフトを確定する処理は id を入れない（N113）ので、実際の DB と同じく id は null
       'shifts': [
-        {'id': 'old_h1', 'user_id': 'test_user', 'shift_date': '2026-11-01', 'pattern_id': 'old_p1', 'created_at': _t, 'updated_at': _t},
+        {'id': null, 'user_id': 'test_user', 'shift_date': '2026-11-01', 'pattern_id': 'old_p1', 'created_at': _t, 'updated_at': _t},
+        {'id': null, 'user_id': 'test_user', 'shift_date': '2026-11-02', 'pattern_id': 'default_off_day', 'created_at': _t, 'updated_at': _t},
       ],
       'calendar_events': [],
       'vacation_settings': [
@@ -193,7 +195,8 @@ Map<String, List<Map<String, Object?>>> _deviceRows({int? isPremiumUser = 1}) =>
     };
 
 /// ファイルの中身（書き出して確かめた形）
-TransferPayload _payload({bool withAppSettings = true}) {
+/// nullShiftIds：shifts の id を null にする（実際の DB から書き出したファイルと同じ形）
+TransferPayload _payload({bool withAppSettings = true, bool nullShiftIds = false}) {
   final json = buildTransferJson(
     tables: {
       'sleep_records': [
@@ -215,8 +218,8 @@ TransferPayload _payload({bool withAppSettings = true}) {
         },
       ],
       'shifts': [
-        {'id': 'new_h1', 'shift_date': '2026-12-01', 'pattern_id': 'new_p1', 'created_at': _t, 'updated_at': _t},
-        {'id': 'new_h2', 'shift_date': '2026-12-02', 'pattern_id': 'default_off_day', 'created_at': _t, 'updated_at': _t},
+        {'id': nullShiftIds ? null : 'new_h1', 'shift_date': '2026-12-01', 'pattern_id': 'new_p1', 'created_at': _t, 'updated_at': _t},
+        {'id': nullShiftIds ? null : 'new_h2', 'shift_date': '2026-12-02', 'pattern_id': 'default_off_day', 'created_at': _t, 'updated_at': _t},
       ],
       'calendar_events': [
         {'id': 'new_e1', 'event_date': '2026-12-25', 'event_type': 'payday', 'event_emoji': '💰', 'event_name': null, 'notes': null, 'created_at': _t, 'updated_at': _t},
@@ -325,13 +328,18 @@ void main() {
       expect(data.prefs.containsKey('sleep_start_time_ms'), isFalse);
     });
 
-    test('読み込んだ行はそのまま書き出せて、確かめても通る', () async {
+    test('読み込んだ行はそのまま書き出せて、確かめても通る（shifts の id が null の行も）', () async {
       setUpWith();
       final data = (await transfer.readForExport())!;
+      expect(data.tables['shifts']!.map((r) => r['id']), [null, null]);
       final json = buildTransferJson(
         tables: data.tables, prefs: data.prefs, appVersion: null, dbVersion: 19, exportedAt: _now,
       );
-      expect(parseTransferJson(json), isA<TransferParseOk>());
+      final result = parseTransferJson(json);
+      expect(result, isA<TransferParseOk>());
+      final shifts = (result as TransferParseOk).payload.tables['shifts']!;
+      expect(shifts.map((r) => r['id']), [null, null]);
+      expect(shifts.map((r) => r['shift_date']), ['2026-11-01', '2026-11-02']);
     });
 
     test('DB を開けなければ null', () async {
@@ -408,6 +416,15 @@ void main() {
           expect(row['user_id'], 'test_user', reason: table.name);
         }
       }
+    });
+
+    test('shifts の id が null のファイルは、id が null のまま書く（端末の id が null の行は消える）', () async {
+      setUpWith();
+      expect(await transfer.replaceDb(_payload(nullShiftIds: true)), TransferDbWriteResult.written);
+      final shifts = rowsOf('shifts');
+      expect(shifts.map((r) => r['shift_date']), ['2026-12-01', '2026-12-02']);
+      expect(shifts.map((r) => r['id']), [null, null]);
+      expect(shifts.every((r) => r.containsKey('id')), isTrue);
     });
 
     test('default_user のパターン・ほかの user の行・alarm_configs は残る', () async {

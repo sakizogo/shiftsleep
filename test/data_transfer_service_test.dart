@@ -18,14 +18,20 @@ Map<String, Object?> _sleep(String id) => {
       'last_modified_at': _t, 'can_edit_until': _t, 'created_at': _t, 'updated_at': _t, 'sleep_role': 'primary',
     };
 
-Map<String, Object?> _shift(String id) =>
-    {'id': id, 'shift_date': '2026-12-01', 'pattern_id': 'default_off_day', 'created_at': _t, 'updated_at': _t};
+/// シフトは日付ごとに 1 行（day は 12 月の日）
+Map<String, Object?> _shift(String id, int day) => {
+      'id': id,
+      'shift_date': '2026-12-${day.toString().padLeft(2, '0')}',
+      'pattern_id': 'default_off_day',
+      'created_at': _t,
+      'updated_at': _t,
+    };
 
 /// この端末の記録（睡眠 2 件・シフト 3 日）
 TransferExportData _deviceData() => (
       tables: {
         'sleep_records': [_sleep('s1'), _sleep('s2')],
-        'shifts': [_shift('h1'), _shift('h2'), _shift('h3')],
+        'shifts': [_shift('h1', 1), _shift('h2', 2), _shift('h3', 3)],
       },
       prefs: {'is_alarm_enabled': true, 'alarm_volume_percent': 70},
     );
@@ -35,7 +41,7 @@ Uint8List _fileBytes({int formatVersion = 1}) {
   final json = buildTransferJson(
     tables: {
       'sleep_records': [_sleep('f1')],
-      'shifts': [_shift('g1'), _shift('g2'), _shift('g3'), _shift('g4')],
+      'shifts': [_shift('g1', 1), _shift('g2', 2), _shift('g3', 3), _shift('g4', 4)],
     },
     prefs: {'is_alarm_enabled': false},
     appVersion: '1.0.0+4',

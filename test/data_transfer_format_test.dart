@@ -2,10 +2,18 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/database/database_helper.dart';
+import 'package:shiftsleep/models/app_settings.dart';
+import 'package:shiftsleep/models/shift_pattern_model.dart';
+import 'package:shiftsleep/models/sleep_record.dart';
+import 'package:shiftsleep/models/vacation_model.dart';
+import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/data_transfer_format.dart';
 import 'package:shiftsleep/services/device_state_reset.dart';
+import 'package:uuid/uuid.dart';
 
 const _t = '2026-12-01T09:10:00.000';
 
@@ -347,7 +355,7 @@ void main() {
     test('必ずある列がない・null なら invalidData', () {
       expect(_error(_parseEdited((j) => _row(j, 'sleep_records').remove('duration_minutes'))), TransferFileError.invalidData);
       expect(_error(_parseEdited((j) => _row(j, 'sleep_records')['duration_minutes'] = null)), TransferFileError.invalidData);
-      expect(_error(_parseEdited((j) => _row(j, 'shifts').remove('id'))), TransferFileError.invalidData);
+      expect(_error(_parseEdited((j) => _row(j, 'calendar_events').remove('id'))), TransferFileError.invalidData);
       expect(_error(_parseEdited((j) => _row(j, 'app_settings').remove('created_at'))), TransferFileError.invalidData);
     });
 
@@ -519,6 +527,221 @@ void main() {
       for (final error in TransferFileError.values) {
         expect(transferFileErrorText(error).startsWith('⚠️'), isTrue, reason: error.name);
       }
+    });
+  });
+
+  group('shifts の id と日付', () {
+    /// shifts の行を差し替える（id・shift_date の組）
+    TransferParseResult parseShifts(List<(Object?, String)> shifts) => _parseEdited((j) {
+          (j['tables'] as Map)['shifts'] = [
+            for (final (id, date) in shifts)
+              {'id': id, 'shift_date': date, 'pattern_id': 'p1', 'created_at': _t, 'updated_at': _t},
+          ];
+        });
+
+    test('shifts の id が null の行がいくつあっても読める（null のまま）', () {
+      final payload = _ok(parseShifts([(null, '2026-12-01'), (null, '2026-12-02'), (null, '2026-12-03')]));
+      expect(payload.tables['shifts']!.map((r) => r['id']), [null, null, null]);
+      expect(payload.tables['shifts']!.map((r) => r['shift_date']), ['2026-12-01', '2026-12-02', '2026-12-03']);
+    });
+
+    test('shifts の id の列がない行も null として読む', () {
+      final payload = _ok(_parseEdited((j) => _row(j, 'shifts').remove('id')));
+      expect(payload.tables['shifts']![0].containsKey('id'), isTrue);
+      expect(payload.tables['shifts']![0]['id'], isNull);
+    });
+
+    test('shifts の id が null の行を書き出しても null のまま往復する', () {
+      final rows = _dbRows();
+      for (final row in rows['shifts']!) {
+        row['id'] = null;
+      }
+      final json = jsonDecode(_export(tables: rows)) as Map<String, dynamic>;
+      expect(((json['tables'] as Map)['shifts'] as List).map((r) => (r as Map)['id']), [null, null]);
+      final payload = _ok(parseTransferJson(jsonEncode(json)));
+      expect(payload.tables['shifts']!.map((r) => r['id']), [null, null]);
+    });
+
+    test('shifts の null でない id の重なりは、null の行があっても断る', () {
+      expect(_error(parseShifts([(null, '2026-12-01'), ('x', '2026-12-02'), ('x', '2026-12-03')])), TransferFileError.invalidData);
+    });
+
+    test('shifts の id が文字でも null でもなければ invalidData', () {
+      expect(_error(parseShifts([(1, '2026-12-01')])), TransferFileError.invalidData);
+    });
+
+    test('ほかのテーブルの id が null なら、今までどおり invalidData', () {
+      for (final table in ['sleep_records', 'shift_patterns', 'calendar_events', 'vacation_usage', 'vacation_accruals']) {
+        expect(_error(_parseEdited((j) => _row(j, table)['id'] = null)), TransferFileError.invalidData, reason: table);
+        expect(_error(_parseEdited((j) => _row(j, table).remove('id'))), TransferFileError.invalidData, reason: table);
+      }
+    });
+
+    test('shifts の shift_date が重なれば invalidData（id が null でも）', () {
+      expect(_error(parseShifts([(null, '2026-12-01'), (null, '2026-12-01')])), TransferFileError.invalidData);
+      expect(_error(parseShifts([('a', '2026-12-01'), ('b', '2026-12-01')])), TransferFileError.invalidData);
+    });
+
+    test('shifts の shift_date は時刻を捨てて比べる（時刻つきの形でも同じ日なら invalidData）', () {
+      expect(_error(parseShifts([(null, '2026-12-01'), (null, '2026-12-01T00:00:00.000')])), TransferFileError.invalidData);
+      expect(_error(parseShifts([(null, '2026-12-01T08:00:00.000'), (null, '2026-12-01T20:00:00.000')])), TransferFileError.invalidData);
+    });
+
+    test('shifts の日付が違えば読める（月末・年をまたいでも）', () {
+      final payload = _ok(parseShifts([(null, '2026-12-31'), (null, '2027-01-01'), (null, '2027-12-31')]));
+      expect(payload.tables['shifts'], hasLength(3));
+    });
+
+    test('日付の重なりは shifts だけで確かめる（同じ日の予定は 2 件あってよい）', () {
+      final payload = _ok(_parseEdited((j) {
+        final events = (j['tables'] as Map)['calendar_events'] as List;
+        events.add({...(events.first as Map), 'id': 'e2'});
+      }));
+      expect(payload.tables['calendar_events'], hasLength(2));
+    });
+  });
+
+  group('アプリが実際に保存する形から作った行で往復する', () {
+    final now = DateTime(2026, 12, 2, 4, 25);
+    final nowText = now.toIso8601String();
+    final pattern = ShiftPatternModel(
+      id: '1764600000000',
+      patternName: '日勤',
+      patternType: ShiftType.work,
+      startTime: const TimeOfDay(hour: 8, minute: 30),
+      endTime: const TimeOfDay(hour: 17, minute: 30),
+      colorIndex: 1,
+    );
+    final dayOff = ShiftPatternModel(id: 'default_off_day', patternName: '休日', patternType: ShiftType.dayOff, colorIndex: 2);
+
+    /// INSERT で入れる Map（各リポジトリ・モデルの作り方のまま）
+    Map<String, List<Map<String, Object?>>> insertedRows() => {
+          // SleepRepository.insertSleepRecord（record.toMap()）
+          'sleep_records': [
+            SleepRecord(
+              id: const Uuid().v4(),
+              userId: 'test_user',
+              sleepDate: DateTime(2026, 12, 1),
+              sleepStartTime: DateTime(2026, 12, 1, 9, 10),
+              sleepStartAuto: true,
+              sleepEndTime: DateTime(2026, 12, 1, 15, 40),
+              sleepEndAuto: false,
+              wakeUpType: 'alarm_dismiss',
+              durationMinutes: 390,
+              lastModifiedAt: now,
+              canEditUntil: now.add(const Duration(days: 7)),
+              createdAt: now,
+              updatedAt: now,
+              sleepRole: SleepRole.supplementary,
+            ).toMap(),
+          ],
+          // ShiftRepository.createPattern の Map（shift_repository.dart の insert と同じ形）
+          'shift_patterns': [
+            {
+              'id': pattern.id,
+              'user_id': 'test_user',
+              'pattern_name': pattern.patternName,
+              'pattern_type': 'work',
+              'start_time': '08:30',
+              'end_time': '17:30',
+              'color_index': pattern.colorIndex,
+              'created_at': nowText,
+              'updated_at': nowText,
+            },
+          ],
+          // ShiftRepository.replaceAllShifts（shiftRowsForSave。id は入れない・N113）
+          'shifts': ShiftRepository.shiftRowsForSave({
+            DateTime(2026, 12, 1): pattern,
+            DateTime(2026, 12, 2): dayOff,
+            DateTime(2026, 12, 3): ShiftPatternModel.deleted('1700000000000'),
+          }, nowText),
+          // ShiftRepository.createCalendarEvent の Map（shift_repository.dart の insert と同じ形）
+          'calendar_events': [
+            {
+              'id': const Uuid().v4(),
+              'user_id': 'test_user',
+              'event_date': '2026-12-25',
+              'event_type': 'salary',
+              'event_emoji': '💰',
+              'event_name': null,
+              'notes': null,
+              'created_at': nowText,
+              'updated_at': nowText,
+            },
+          ],
+          // VacationRepository の vacation_settings の保存（settings.toMap()）
+          'vacation_settings': [
+            VacationSettings(
+              userId: 'test_user',
+              hiredDate: DateTime(2024, 4, 1),
+              annualDays: 10,
+              createdAt: now,
+              updatedAt: now,
+            ).toMap(),
+          ],
+          // VacationRepository.recordVacationUsage・applyVacationChanges（VacationUsage.create().toMap()）
+          'vacation_usage': [
+            VacationUsage.create(userId: 'test_user', usageDate: DateTime(2026, 11, 1), daysUsed: 0.5, reason: null).toMap(),
+          ],
+          // VacationRepository._insertAccrual（VacationAccrual.create().toMap()。days_granted は double）
+          'vacation_accruals': [
+            VacationAccrual.create(userId: 'test_user', accrualDate: DateTime(2024, 10, 1), daysGranted: 10, notes: '自動生成：初回').toMap(),
+          ],
+          // AppSettings.defaultRow（app_settings の行がないときに入れる行）
+          'app_settings': [AppSettings.defaultRow('test_user', now)],
+        };
+
+    /// INSERT で入れていない列の DB の既定値（ほかは null）
+    const dbDefaults = <String, Map<String, Object?>>{
+      'vacation_accruals': {'is_carried_over': 0},
+      'app_settings': {'carried_over_days': 0},
+    };
+
+    /// DB から読んだ形にする（移す列すべてを持ち、INSERT で入れていない列は DB の既定値か null）
+    TransferRows asDbRows(Map<String, List<Map<String, Object?>>> inserted) => {
+          for (final table in transferTables)
+            table.name: [
+              for (final row in inserted[table.name]!)
+                {
+                  ...row,
+                  for (final column in table.columns)
+                    if (!row.containsKey(column.name)) column.name: dbDefaults[table.name]?[column.name],
+                },
+            ],
+        };
+
+    test('書き出して確かめると通り、中身もそのまま戻る', () {
+      final dbRows = asDbRows(insertedRows());
+      final payload = _ok(parseTransferBytes(utf8.encode(_export(tables: dbRows))));
+      for (final table in transferTables) {
+        final expected = [
+          for (final row in dbRows[table.name]!) {for (final c in table.columns) c.name: row[c.name]},
+        ];
+        expect(payload.tables[table.name], expected, reason: table.name);
+      }
+    });
+
+    test('shifts は id が null のまま 3 行・日付ごとに 1 行', () {
+      final payload = _ok(parseTransferBytes(utf8.encode(_export(tables: asDbRows(insertedRows())))));
+      final shifts = payload.tables['shifts']!;
+      expect(shifts.map((r) => r['id']), [null, null, null]);
+      expect(shifts.map((r) => r['shift_date']), ['2026-12-01', '2026-12-02', '2026-12-03']);
+      expect(shifts.map((r) => r['pattern_id']), ['1764600000000', 'default_off_day', '1700000000000']);
+    });
+
+    test('ほかのテーブルは id がある（アプリが必ず入れている）', () {
+      final payload = _ok(parseTransferBytes(utf8.encode(_export(tables: asDbRows(insertedRows())))));
+      for (final table in ['sleep_records', 'shift_patterns', 'calendar_events', 'vacation_usage', 'vacation_accruals']) {
+        expect(payload.tables[table]!.every((r) => r['id'] is String && (r['id'] as String).isNotEmpty), isTrue, reason: table);
+      }
+    });
+
+    test('days_granted（double の 10.0）と既定値の列（is_carried_over・carried_over_days）も読める', () {
+      final payload = _ok(parseTransferBytes(utf8.encode(_export(tables: asDbRows(insertedRows())))));
+      expect(payload.tables['vacation_accruals']!.single['days_granted'], 10);
+      expect(payload.tables['vacation_accruals']!.single['is_carried_over'], 0);
+      expect(payload.tables['app_settings']!.single['carried_over_days'], 0);
+      expect(payload.tables['app_settings']!.single['first_accrual_date'], isNull);
     });
   });
 
