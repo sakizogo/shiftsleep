@@ -1,5 +1,5 @@
 import 'package:flutter/cupertino.dart';  // ← CupertinoSwitch 用
-import 'package:flutter/foundation.dart' show kDebugMode;  // N129 2/2 D2
+import 'package:flutter/foundation.dart' show kDebugMode, ValueListenable;  // N129 2/2 D2・N209 5/5
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';  // ========== Week 25+ 追加 ==========
@@ -26,6 +26,7 @@ import 'package:shiftsleep/services/wake_alarm_registration_service.dart';  // N
 import 'package:shiftsleep/services/wake_time_change.dart';  // N166
 import '../services/manual_wake_service.dart';
 import 'package:shiftsleep/widgets/about_app_section.dart';  // N210
+import 'package:shiftsleep/widgets/data_transfer_section.dart';  // N209 5/5
 import 'package:shiftsleep/widgets/premium_debug_toggle.dart';  // A-3 3/3
 import 'package:shiftsleep/widgets/premium_status_panel.dart';  // N138＋N139 3
 import 'package:shiftsleep/widgets/review_code_dialog.dart';  // N213
@@ -34,9 +35,17 @@ import 'package:shiftsleep/widgets/sleep_plan_settings_section.dart';  // A-4 2/
 class SettingsScreen extends StatefulWidget {
   final String userId;
 
+  /// N209 5/5：未確定のシフトの日数（書き出し・読み込みの注意に使う。null なら 0）
+  final ValueListenable<int>? draftPendingCount;
+
+  /// N209 5/5：アラームが鳴っている（［止める］を出している）。鳴っている間は読み込みを押せない
+  final bool isAlarmRinging;
+
   const SettingsScreen({
     super.key,
     required this.userId,
+    this.draftPendingCount,
+    this.isAlarmRinging = false,
   });
 
   @override
@@ -592,6 +601,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isPremium = context.select<SleepProvider, bool>((provider) => provider.isPremiumUser);
     // N213 D48 B：審査用コードだけで解放中か（パネルの「審査用コードで解放中です」に使う）
     final isReviewUnlockOnly = context.select<SleepProvider, bool>((provider) => provider.isReviewUnlockOnly);
+    // N209 5/5：睡眠中は書き出し・読み込みを押せない
+    final isSleepingNow = context.select<SleepProvider, bool>((provider) => provider.isSleepingNow);
     return Scaffold(
         backgroundColor: AppColors.backgroundLight,
         appBar: AppBar(
@@ -1198,6 +1209,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
+                const SizedBox(height: AppDimensions.paddingLarge),
+
+                // N209 5/5：記録の書き出し・読み込み（保存とは関係のない欄なので、［設定を保存］の下に置く）
+                DataTransferSection(
+                  enabled: canEdit,
+                  isSleeping: isSleepingNow,
+                  isAlarmRinging: widget.isAlarmRinging,
+                  pendingDraftCount: () => widget.draftPendingCount?.value ?? 0,
+                ),
                 const SizedBox(height: AppDimensions.paddingLarge),
 
                 // N210：保存とは関係のない欄なので、［設定を保存］の下に置く（D5 A）

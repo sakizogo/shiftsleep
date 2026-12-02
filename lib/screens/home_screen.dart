@@ -940,7 +940,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
         }
       case 2:
-        return SettingsScreen(userId: 'test_user');
+        return SettingsScreen(
+          userId: 'test_user',
+          draftPendingCount: _shiftDraftStore.pendingCount,  // N209 5/5
+          isAlarmRinging: _showStopAlarmButton,  // N209 5/5
+        );
       case 3:
         return SleepRecordsScreen(userId: 'test_user');
       default:
