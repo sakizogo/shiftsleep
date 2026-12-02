@@ -12,6 +12,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/material.dart' show Color, Colors, ScaffoldMessengerState, SnackBar, Text;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftsleep/models/sleep_record.dart';
@@ -337,5 +338,45 @@ class DeviceStateReset {
       debugPrint('❌ [DeviceStateReset] アラームを登録し直せませんでした: $e');
       return DeviceStateAlarmOutcome.failed;
     }
+  }
+}
+
+/// N222 4/4：起動時に、バックアップから戻った目印があれば片付けて、知らせの文言を返す
+/// 目印がなければ何もしない（空を返す）。何が起きても例外は外に出さず空を返す（起動は止めない）
+/// takeMarker・run はテストで偽物に差し替える（省略すると本物）
+Future<List<({String text, bool warning})>> runDeviceStateResetIfRestored({
+  Future<bool> Function()? takeMarker,
+  Future<DeviceStateResetResult> Function()? run,
+}) async {
+  try {
+    final hasMarker = await (takeMarker ?? AlarmService.takeRestoreMarker)();
+    if (!hasMarker) return const [];
+    final result = await (run ?? () => DeviceStateReset.run(DeviceStateResetReason.backupRestore))();
+    return result.messages;
+  } catch (e) {
+    debugPrint('❌ [DeviceStateReset] 起動時の片付けに失敗しました（起動は続けます）: $e');
+    return const [];
+  }
+}
+
+/// N222 4/4：知らせの SnackBar の色と表示時間（warning はオレンジ、それ以外は ✅ と同じ緑。どちらも 6 秒）
+({Color color, Duration duration}) deviceStateResetSnackBarStyle(bool warning) => warning
+    ? (color: Colors.orange, duration: const Duration(seconds: 6))
+    : (color: Colors.green, duration: const Duration(seconds: 6));
+
+/// N222 4/4：知らせを順番に SnackBar で出す（前を消さずに続けて出す）
+void showDeviceStateResetMessages(
+  ScaffoldMessengerState messenger,
+  List<({String text, bool warning})> messages,
+) {
+  for (final message in messages) {
+    final style = deviceStateResetSnackBarStyle(message.warning);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message.text),
+        backgroundColor: style.color,
+        duration: style.duration,
+      ),
+    );
   }
 }

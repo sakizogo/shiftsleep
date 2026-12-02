@@ -1,4 +1,6 @@
 // N222 3/4：端末ごとの状態の片付け（バックアップから戻ったとき・N209 で読み込んだとき）
+import 'package:flutter/material.dart'
+    show BuildContext, Builder, Colors, MaterialApp, Scaffold, ScaffoldMessenger, SizedBox, SnackBar;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -546,6 +548,134 @@ void main() {
 
       expect(repository.deletedIds, ['sleeping']);
       expect(repository.records.containsKey('other'), isTrue);
+    });
+  });
+
+  // ========== N222 4/4：起動時の組み込み ==========
+  group('runDeviceStateResetIfRestored', () {
+    const restoredMessages = [
+      (text: '$deviceStateRestoredPrefix$deviceStateRegisteredText', warning: false),
+      (text: deviceStateRescheduleFailedText, warning: true),
+    ];
+    final DeviceStateResetResult fakeResult = (
+      keysRemoved: true,
+      markerCleared: true,
+      recordDeleted: true,
+      alarmOutcome: DeviceStateAlarmOutcome.registered,
+      messages: restoredMessages,
+    );
+
+    test('目印がなければ片付けず、空を返す', () async {
+      var runCount = 0;
+      final messages = await runDeviceStateResetIfRestored(
+        takeMarker: () async => false,
+        run: () async {
+          runCount++;
+          return fakeResult;
+        },
+      );
+
+      expect(messages, isEmpty);
+      expect(runCount, 0);
+    });
+
+    test('目印があれば片付けを 1 回だけ行い、知らせをそのまま返す', () async {
+      var runCount = 0;
+      final messages = await runDeviceStateResetIfRestored(
+        takeMarker: () async => true,
+        run: () async {
+          runCount++;
+          return fakeResult;
+        },
+      );
+
+      expect(runCount, 1);
+      expect(messages, restoredMessages);
+    });
+
+    test('目印を確かめるときの例外では片付けず、空を返す', () async {
+      var runCount = 0;
+      final messages = await runDeviceStateResetIfRestored(
+        takeMarker: () async => throw Exception('marker'),
+        run: () async {
+          runCount++;
+          return fakeResult;
+        },
+      );
+
+      expect(messages, isEmpty);
+      expect(runCount, 0);
+    });
+
+    test('片付けの例外でも外に出さず、空を返す', () async {
+      final messages = await runDeviceStateResetIfRestored(
+        takeMarker: () async => true,
+        run: () async => throw Exception('run'),
+      );
+
+      expect(messages, isEmpty);
+    });
+  });
+
+  group('deviceStateResetSnackBarStyle', () {
+    test('warning はオレンジ・6 秒', () {
+      final style = deviceStateResetSnackBarStyle(true);
+      expect(style.color, Colors.orange);
+      expect(style.duration, const Duration(seconds: 6));
+    });
+
+    test('それ以外は ✅ と同じ緑・6 秒', () {
+      final style = deviceStateResetSnackBarStyle(false);
+      expect(style.color, Colors.green);
+      expect(style.duration, const Duration(seconds: 6));
+    });
+  });
+
+  group('showDeviceStateResetMessages', () {
+    Future<BuildContext> pumpHome(WidgetTester tester) async {
+      late BuildContext homeContext;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(builder: (context) {
+            homeContext = context;
+            return const SizedBox();
+          }),
+        ),
+      ));
+      return homeContext;
+    }
+
+    testWidgets('📦 を最初に緑で出し、続けて ⚠️ をオレンジで出す', (tester) async {
+      final context = await pumpHome(tester);
+      final messenger = ScaffoldMessenger.of(context);
+      const restoredText = '$deviceStateRestoredPrefix$deviceStateRegisteredText';
+
+      showDeviceStateResetMessages(messenger, const [
+        (text: restoredText, warning: false),
+        (text: deviceStateRescheduleFailedText, warning: true),
+      ]);
+      await tester.pumpAndSettle();
+
+      // 1 本目：📦（緑）。⚠️ はまだ待っている
+      expect(find.text(restoredText), findsOneWidget);
+      expect(find.text(deviceStateRescheduleFailedText), findsNothing);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.green);
+
+      // 1 本目を閉じると 2 本目：⚠️（オレンジ）
+      messenger.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text(restoredText), findsNothing);
+      expect(find.text(deviceStateRescheduleFailedText), findsOneWidget);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.orange);
+    });
+
+    testWidgets('知らせが空なら何も出さない', (tester) async {
+      final context = await pumpHome(tester);
+
+      showDeviceStateResetMessages(ScaffoldMessenger.of(context), const []);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
     });
   });
 }

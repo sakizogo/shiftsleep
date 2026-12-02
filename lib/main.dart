@@ -9,6 +9,7 @@ import 'package:shiftsleep/database/database_helper.dart';
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
+import 'package:shiftsleep/services/device_state_reset.dart';
 import 'package:shiftsleep/services/orphan_sleep_record_service.dart';
 import 'package:shiftsleep/services/revenuecat_key.dart';
 import 'package:shiftsleep/services/wake_up_service.dart';
@@ -59,6 +60,10 @@ Future<void> _startApp() async {
     print('[main] ❌ AlarmService initialization failed: $e');
   }
 
+  // N222 4/4：バックアップから戻った目印があれば、端末ごとの状態を片付けてから先へ進む
+  // 目印がなければ何もしない。何が起きても起動は止めない（知らせはホームが出たあとに出す）
+  final deviceStateMessages = await runDeviceStateResetIfRestored();
+
   // N126：force-stop などで消えたアラームを控えから登録し直す（失敗しても起動は止めない）
   await AlarmService.restoreSavedAlarms();
 
@@ -71,12 +76,15 @@ Future<void> _startApp() async {
   }
   // ================================================================
   
-  runApp(const MyApp());
+  runApp(MyApp(startupMessages: deviceStateMessages));
 }
 
 // ========== Week 8 Phase 4 修正: MultiProvider を MyApp の外側に配置 ==========
 class MyApp extends StatelessWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({Key? key, this.startupMessages = const []}) : super(key: key);
+
+  /// N222 4/4：起動時の片付けの知らせ（ホームが出たあとに SnackBar で出す。空なら出さない）
+  final List<({String text, bool warning})> startupMessages;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +109,7 @@ class MyApp extends StatelessWidget {
           primarySwatch: Colors.blue,
           useMaterial3: true,
         ),
-        home: const _HomeScreenWrapper(),  // ← 元に戻す
+        home: _HomeScreenWrapper(startupMessages: startupMessages),  // ← 元に戻す
         // home: const _HomeScreenWrapper(),  // ← 元の画面（コメントアウト）
         debugShowCheckedModeBanner: false,
       ),
@@ -111,7 +119,10 @@ class MyApp extends StatelessWidget {
 
 // ========== Week 8 Phase 4 追加: ホーム画面ラッパー（ここで初期化を実行） ==========
 class _HomeScreenWrapper extends StatefulWidget {
-  const _HomeScreenWrapper({Key? key}) : super(key: key);
+  const _HomeScreenWrapper({Key? key, this.startupMessages = const []}) : super(key: key);
+
+  /// N222 4/4：起動時の片付けの知らせ
+  final List<({String text, bool warning})> startupMessages;
 
   @override
   State<_HomeScreenWrapper> createState() => _HomeScreenWrapperState();
@@ -139,6 +150,8 @@ class _HomeScreenWrapperState extends State<_HomeScreenWrapper> {
           Provider.of<SleepProvider>(context, listen: false);
         // await の前に取得（通知停止で起床した場合の SnackBar 用）
         final messenger = ScaffoldMessenger.of(context);
+        // N222 4/4：片付けの知らせ（📦・⚠️）を最初に出す（ほかの知らせはこのあとに続く）
+        showDeviceStateResetMessages(messenger, widget.startupMessages);
         await sleepProvider.initializeSleepState();
         print('[_HomeScreenWrapperState] ✅ 睡眠状態の初期化完了');
 
