@@ -2,20 +2,89 @@ package jp.sakizoapps.shiftsleep
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.app.Activity
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import jp.sakizoapps.shiftsleep.AlarmReceiver  // ← 🆕 追加
 
 class MainActivity: FlutterActivity() {
     private val CHANNEL = "com.sakizoapps.shiftsleep/alarm"
 
+    // N209 3/5: 記録の書き出し・読み込みの保存先（SAF）
+    private val DOCUMENT_CHANNEL = "com.sakizoapps.shiftsleep/documents"
+
+    // N209 3/5: 保存先の画面の結果を待っている呼び出し（1 つだけ。Activity が作り直されると null になる）
+    private var pendingDocumentResult: MethodChannel.Result? = null
+    private var pendingWriteBytes: ByteArray? = null
+    private var pendingMaxBytes: Long = 0L
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        
+
         createNotificationChannel()
+
+        // N209 3/5: 記録の書き出し・読み込み（createDocument・openDocument・getAppVersion）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOCUMENT_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "createDocument" -> {
+                    val fileName = call.argument<String>("fileName")
+                    val mimeType = call.argument<String>("mimeType")
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (fileName == null || mimeType == null || bytes == null) {
+                        result.error("BAD_ARGS", "fileName・mimeType・bytes が必要です", null)
+                        return@setMethodCallHandler
+                    }
+                    if (pendingDocumentResult != null) {
+                        result.error("ALREADY_ACTIVE", "保存先の画面を開いています", null)
+                        return@setMethodCallHandler
+                    }
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = mimeType
+                        putExtra(Intent.EXTRA_TITLE, fileName)
+                    }
+                    pendingWriteBytes = bytes
+                    startDocumentActivity(intent, REQUEST_CREATE_DOCUMENT, result)
+                }
+                "openDocument" -> {
+                    val maxBytes = call.argument<Number>("maxBytes")?.toLong()
+                    if (maxBytes == null || maxBytes <= 0L) {
+                        result.error("BAD_ARGS", "maxBytes が必要です", null)
+                        return@setMethodCallHandler
+                    }
+                    if (pendingDocumentResult != null) {
+                        result.error("ALREADY_ACTIVE", "ファイルを選ぶ画面を開いています", null)
+                        return@setMethodCallHandler
+                    }
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        // Drive やダウンロードでは .json が octet-stream として扱われることがある
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    }
+                    pendingMaxBytes = maxBytes
+                    startDocumentActivity(intent, REQUEST_OPEN_DOCUMENT, result)
+                }
+                "getAppVersion" -> {
+                    try {
+                        result.success(appVersion())
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "❌ アプリのバージョンを読めませんでした: ${e.message}")
+                        result.error("VERSION_FAILED", "アプリのバージョンを読めませんでした", e.message)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -103,6 +172,156 @@ class MainActivity: FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    // N209 3/5: 保存先・ファイルを選ぶ画面を開く。開けなければ待っている呼び出しを片付けて NO_PICKER
+    private fun startDocumentActivity(intent: Intent, requestCode: Int, result: MethodChannel.Result) {
+        pendingDocumentResult = result
+        try {
+            startActivityForResult(intent, requestCode)
+        } catch (e: ActivityNotFoundException) {
+            clearPendingDocument()
+            Log.e("MainActivity", "❌ 保存先の画面を開けませんでした: ${e.message}")
+            result.error("NO_PICKER", "保存先の画面を開けませんでした", e.message)
+        }
+    }
+
+    private fun clearPendingDocument() {
+        pendingDocumentResult = null
+        pendingWriteBytes = null
+        pendingMaxBytes = 0L
+    }
+
+    // N209 3/5: 保存先の画面の結果。super を先に呼ぶ（プラグインに渡すため）。ここで使う requestCode だけ処理する
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CREATE_DOCUMENT && requestCode != REQUEST_OPEN_DOCUMENT) return
+
+        val result = pendingDocumentResult
+        val bytes = pendingWriteBytes
+        val maxBytes = pendingMaxBytes
+        clearPendingDocument()
+        if (result == null) {
+            // Activity が作り直されて、待っている呼び出しがない（Dart の側も新しくなっている）
+            Log.w("MainActivity", "⚠️ 保存先の画面の結果を受け取る呼び出しがないため読み飛ばします（requestCode=$requestCode）")
+            // 書き出しの結果なら、保存先に空のファイルができている。0 バイトのときだけ消す（別のスレッドで）
+            // 同じ名前の既存のファイル（上書き）の URI が返ることがあるので、大きさが 0 でない・分からないときは消さない
+            val orphanUri = data?.data
+            if (requestCode == REQUEST_CREATE_DOCUMENT && resultCode == Activity.RESULT_OK && orphanUri != null) {
+                Thread {
+                    try {
+                        val size = contentResolver.query(orphanUri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+                        }
+                        if (size == 0L) {
+                            val deleted = DocumentsContract.deleteDocument(contentResolver, orphanUri)
+                            Log.w("MainActivity", "🗑️ 受け取る呼び出しのない書き出しの空のファイルを消しました（deleted=$deleted）")
+                        } else {
+                            Log.w("MainActivity", "⚠️ 受け取る呼び出しのない書き出しのファイルは、大きさが 0 ではない・分からないため消しません（size=$size）")
+                        }
+                    } catch (e: Exception) {
+                        Log.w("MainActivity", "⚠️ 受け取る呼び出しのない書き出しのファイルを調べられなかったため消しません: ${e.message}")
+                    }
+                }.start()
+            }
+            return
+        }
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(mapOf("status" to "cancelled"))
+            return
+        }
+        if (requestCode == REQUEST_CREATE_DOCUMENT) {
+            if (bytes == null) {
+                result.error("WRITE_FAILED", "書き出す中身がありません", null)
+                return
+            }
+            Thread { writeDocument(uri, bytes, result) }.start()
+        } else {
+            Thread { readDocument(uri, maxBytes, result) }.start()
+        }
+    }
+
+    // N209 3/5: 別のスレッドで書く。書けなければ途中のファイルを消して WRITE_FAILED（結果は UI スレッドで返す）
+    private fun writeDocument(uri: Uri, bytes: ByteArray, result: MethodChannel.Result) {
+        try {
+            val stream = try {
+                contentResolver.openOutputStream(uri, "wt")
+            } catch (e: Exception) {
+                Log.w("MainActivity", "⚠️ \"wt\" で開けなかったため \"w\" で開きます: ${e.message}")
+                null
+            } ?: contentResolver.openOutputStream(uri, "w") ?: throw IOException("openOutputStream が null")
+            stream.use {
+                it.write(bytes)
+                it.flush()
+            }
+            Log.d("MainActivity", "✅ 記録を書き出しました（${bytes.size} バイト）")
+            runOnUiThread { result.success(mapOf("status" to "saved")) }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "❌ 記録を書き出せませんでした: ${e.message}")
+            try {
+                DocumentsContract.deleteDocument(contentResolver, uri)
+            } catch (deleteError: Exception) {
+                Log.e("MainActivity", "❌ 途中まで書いたファイルを消せませんでした: ${deleteError.message}")
+            }
+            runOnUiThread { result.error("WRITE_FAILED", "記録を書き出せませんでした", e.message) }
+        }
+    }
+
+    // N209 3/5: 別のスレッドで読む。maxBytes を超えたら TOO_LARGE（大きさが分からなければ読みながら数える）
+    private fun readDocument(uri: Uri, maxBytes: Long, result: MethodChannel.Result) {
+        try {
+            val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+            }
+            if (size != null && size > maxBytes) {
+                Log.w("MainActivity", "⚠️ ファイルが大きすぎます（$size バイト）")
+                runOnUiThread { result.error("TOO_LARGE", "ファイルが大きすぎます", size) }
+                return
+            }
+            val out = ByteArrayOutputStream()
+            var tooLarge = false
+            val input = contentResolver.openInputStream(uri) ?: throw IOException("openInputStream が null")
+            input.use { stream ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        tooLarge = true
+                        break
+                    }
+                    out.write(buffer, 0, read)
+                }
+            }
+            if (tooLarge) {
+                Log.w("MainActivity", "⚠️ ファイルが大きすぎます（読みながら $maxBytes バイトを超えました）")
+                runOnUiThread { result.error("TOO_LARGE", "ファイルが大きすぎます", null) }
+                return
+            }
+            val bytes = out.toByteArray()
+            Log.d("MainActivity", "✅ ファイルを読みました（${bytes.size} バイト）")
+            runOnUiThread { result.success(mapOf("status" to "opened", "bytes" to bytes)) }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "❌ ファイルを読めませんでした: ${e.message}")
+            runOnUiThread { result.error("READ_FAILED", "ファイルを読めませんでした", e.message) }
+        }
+    }
+
+    // N209 3/5: versionName+versionCode（例 1.0.0+4）
+    @Suppress("DEPRECATION")
+    private fun appVersion(): String {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+        return "${info.versionName}+$code"
+    }
+
+    companion object {
+        // N209 3/5: 保存先の画面の requestCode（プラグインとぶつからない値）
+        private const val REQUEST_CREATE_DOCUMENT = 0x5A01
+        private const val REQUEST_OPEN_DOCUMENT = 0x5A02
     }
 
     private fun createNotificationChannel() {
