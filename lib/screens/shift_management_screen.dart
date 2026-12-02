@@ -1194,6 +1194,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
             key: ValueKey(_vacationStatsVersion),
             userId: 'test_user',
             pendingText: vacationPendingStatsText(vacationDraft),  // N140 3/4
+            vacationDraft: vacationDraft,  // N232 3/3：有休の取得日の一覧の未確定
           ),
         ),
 

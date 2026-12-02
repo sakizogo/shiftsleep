@@ -1,0 +1,298 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftsleep/models/vacation_model.dart';
+import 'package:shiftsleep/repositories/vacation_repository.dart';
+import 'package:shiftsleep/services/shift_draft.dart';
+import 'package:shiftsleep/services/vacation_allocation.dart';
+import 'package:shiftsleep/services/vacation_load_state.dart';
+import 'package:shiftsleep/services/vacation_usage_list.dart';
+import 'package:shiftsleep/widgets/vacation_stats_widget.dart';
+import 'package:shiftsleep/widgets/vacation_usage_list_sheet.dart';
+
+// N232 3/3：有給の統計カードから有休の取得日の一覧を開くテスト
+// DB は使わず、VacationRepository を差し替える。today は 2026/12/2 に固定する
+
+final _first = DateTime(2020, 10, 1);
+final _current = FiscalYear(start: DateTime(2026, 10, 1), end: DateTime(2027, 9, 30));
+final _today = DateTime(2026, 12, 2, 9, 0);
+
+VacationUsage usage(DateTime date, [double days = 1.0]) {
+  return VacationUsage.create(userId: 'test_user', usageDate: date, daysUsed: days);
+}
+
+/// 統計カードが呼ぶメソッドだけを持つ差し替え
+class FakeVacationRepository implements VacationRepository {
+  FiscalYear fiscalYear;
+  DateTime? firstAccrualDate;
+  List<VacationUsage> usages;
+  bool fail = false;
+  Completer<void>? hold;  // 完了するまで読み込み中のまま
+
+  int rangeCalls = 0;
+  ({DateTime start, DateTime end})? lastRange;
+
+  FakeVacationRepository({required this.fiscalYear, this.firstAccrualDate, this.usages = const []});
+
+  @override
+  Future<FiscalYear> getCurrentFiscalYear(String userId) async {
+    final h = hold;
+    if (h != null) await h.future;
+    if (fail) throw Exception('read failed');
+    return fiscalYear;
+  }
+
+  @override
+  Future<DateTime?> getFirstAccrualDate(String userId) async => firstAccrualDate;
+
+  @override
+  Future<List<VacationUsage>> getVacationUsageInRange(String userId, DateTime startDate, DateTime endDate) async {
+    rangeCalls++;
+    lastRange = (start: startDate, end: endDate);
+    final range = FiscalYear(start: startDate, end: endDate);
+    return usages.where((u) => range.contains(u.usageDate)).toList();
+  }
+
+  @override
+  Future<VacationBalance> getVacationBalance(String userId) async =>
+      const VacationBalance(accruals: [], unallocatedDays: 0);
+
+  @override
+  Future<Map<String, dynamic>?> getNextExpiringAccrual(String userId) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// 前年度 2 件（1.5 日）・今年度 4 件（3.0 日。うち 2 件は今日以降）・次の年度 1 件
+List<VacationUsage> sampleUsages() => [
+      usage(DateTime(2025, 12, 1)),
+      usage(DateTime(2026, 3, 12), 0.5),
+      usage(DateTime(2026, 10, 3), 0.5),
+      usage(DateTime(2026, 11, 10)),
+      usage(DateTime(2026, 12, 28)),
+      usage(DateTime(2027, 1, 5), 0.5),
+      usage(DateTime(2027, 10, 1)),  // 次の年度（どこにも入らない）
+    ];
+
+Future<void> pumpCard(
+  WidgetTester tester,
+  FakeVacationRepository repository, {
+  VacationDraft draft = const VacationDraft(),
+  double scale = 1.0,
+  Key? key,
+  bool settle = true,
+}) async {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),  // シフト管理の画面と同じ余白
+        child: VacationStatsWidget(
+          key: key,
+          userId: 'test_user',
+          vacationDraft: draft,
+          repository: repository,
+          clock: () => _today,
+        ),
+      ),
+    ),
+  ));
+  if (settle) await tester.pumpAndSettle();
+}
+
+Finder linkText() => find.text(vacationUsageListLinkText);
+Finder sheet() => find.byType(VacationUsageListSheet);
+Finder inSheetColumn(String keyName, Finder f) => find.descendant(
+      of: find.byKey(ValueKey('vacationUsageColumn-$keyName')),
+      matching: f,
+    );
+
+void main() {
+  group('読み込み', () {
+    testWidgets('1. 前年度の開始日〜今年度の終了日を 1 回だけ読む', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo);
+      expect(repo.rangeCalls, 1);
+      expect(repo.lastRange!.start, DateTime(2025, 10, 1));
+      expect(repo.lastRange!.end, DateTime(2027, 9, 30));
+    });
+
+    testWidgets('2. 今年度の使用日数は今までと同じ（今年度の行だけ・予定も含む）', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo);
+      // 今まで：今年度だけを読んで usedDaysInFiscalYear で足した値
+      final before = VacationRepository.usedDaysInFiscalYear(
+        sampleUsages().where((u) => _current.contains(u.usageDate)).toList(),
+        _current,
+      );
+      expect(before, 3.0);
+      expect(find.text(vacationStatsDaysText(before)), findsOneWidget);
+      expect(find.text('使用日数（10/1〜）'), findsOneWidget);
+    });
+
+    testWidgets('3. 初回の付与の年度（前年度なし）→ 今年度だけを読む', (tester) async {
+      final firstYear = FiscalYear(start: DateTime(2026, 10, 1), end: DateTime(2027, 9, 30));
+      final repo = FakeVacationRepository(
+        fiscalYear: firstYear,
+        firstAccrualDate: DateTime(2026, 10, 1),
+        usages: sampleUsages(),
+      );
+      await pumpCard(tester, repo);
+      expect(repo.lastRange!.start, DateTime(2026, 10, 1));
+      expect(find.text('3.0日'), findsOneWidget);
+    });
+  });
+
+  group('一覧 ▶', () {
+    testWidgets('4. 読み込めたら「一覧 ▶」が出て、押すとシートが開く（前年度・今年度の列）', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo);
+      expect(linkText(), findsOneWidget);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(sheet(), findsOneWidget);
+      expect(find.text(vacationUsageListTitle), findsOneWidget);
+      expect(inSheetColumn('previous', find.text('25/10/1〜')), findsOneWidget);
+      expect(inSheetColumn('previous', find.text('計 1.5 日')), findsOneWidget);
+      expect(inSheetColumn('current', find.text('26/10/1〜')), findsOneWidget);
+      expect(inSheetColumn('current', find.text('計 3.0 日')), findsOneWidget);
+      // 今日（12/2）より後は予定の区切りの下
+      expect(inSheetColumn('current', find.text(vacationUsagePlannedDivider)), findsOneWidget);
+      // 次の年度の行は出ない
+      expect(find.text('10/1'), findsNothing);
+    });
+
+    testWidgets('5. 使用日数の箱のどこを押しても開く・残日数の箱では開かない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo);
+      await tester.tap(find.text('残日数'));
+      await tester.pumpAndSettle();
+      expect(sheet(), findsNothing);
+      await tester.tap(find.text('使用日数（10/1〜）'));
+      await tester.pumpAndSettle();
+      expect(sheet(), findsOneWidget);
+    });
+
+    testWidgets('6. 前年度の記録がない → シートは今年度だけ', (tester) async {
+      final repo = FakeVacationRepository(
+        fiscalYear: _current,
+        firstAccrualDate: _first,
+        usages: sampleUsages().where((u) => !u.usageDate.isBefore(DateTime(2026, 10, 1))).toList(),
+      );
+      await pumpCard(tester, repo);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('vacationUsageColumn-previous')), findsNothing);
+      expect(find.byKey(const ValueKey('vacationUsageColumn-current')), findsOneWidget);
+    });
+
+    testWidgets('7. 未確定を渡すと、シートの未確定の区切りの下に出る（計には入らない）', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      final draft = VacationDraft({
+        DateTime(2026, 12, 24): const VacationDraftEntry(days: 0.5, baseDays: null),
+        DateTime(2026, 12, 28): const VacationDraftEntry(days: null, baseDays: 1.0),
+      });
+      await pumpCard(tester, repo, draft: draft);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(inSheetColumn('current', find.text(vacationUsagePendingDivider)), findsOneWidget);
+      final divider = tester.getRect(inSheetColumn('current', find.text(vacationUsagePendingDivider)));
+      expect(tester.getRect(inSheetColumn('current', find.text('12/24'))).top, greaterThan(divider.top));
+      expect(inSheetColumn('current', find.text('取消')), findsOneWidget);
+      expect(inSheetColumn('current', find.text('計 3.0 日')), findsOneWidget);
+    });
+
+    testWidgets('8. 作り直されたあと（確定のあと）は読み直した中身で開く', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo, key: const ValueKey(1));
+      repo.usages = [...sampleUsages(), usage(DateTime(2026, 12, 24), 0.5)];
+      await pumpCard(tester, repo, key: const ValueKey(2));
+      expect(repo.rangeCalls, 2);
+      expect(find.text('3.5日'), findsOneWidget);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(inSheetColumn('current', find.text('12/24')), findsOneWidget);
+      expect(inSheetColumn('current', find.text('計 3.5 日')), findsOneWidget);
+    });
+  });
+
+  group('読み込み中・失敗中', () {
+    testWidgets('9. 読み込み中は「一覧 ▶」が出ない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..hold = Completer<void>();
+      await pumpCard(tester, repo, settle: false);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(linkText(), findsNothing);
+      repo.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(linkText(), findsOneWidget);
+    });
+
+    testWidgets('10. 失敗中は「—」と［再読み込み］・「一覧 ▶」は出ず、箱を押しても開かない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..fail = true;
+      await pumpCard(tester, repo);
+      expect(find.text(vacationStatsLoadFailedText), findsOneWidget);
+      expect(find.text('—'), findsNWidgets(2));
+      expect(linkText(), findsNothing);
+      await tester.tap(find.text('使用日数'));
+      await tester.pumpAndSettle();
+      expect(sheet(), findsNothing);
+    });
+
+    testWidgets('11. ［再読み込み］で読めたら「一覧 ▶」が出て開ける', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..fail = true;
+      await pumpCard(tester, repo);
+      repo.fail = false;
+      await tester.tap(find.text('再読み込み'));
+      await tester.pumpAndSettle();
+      expect(linkText(), findsOneWidget);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(sheet(), findsOneWidget);
+    });
+  });
+
+  group('文字の大きさ', () {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('12. 幅 360dp・$scale 倍：カードがはみ出さず、「一覧 ▶」が使用日数の箱の中に出る', (tester) async {
+        final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+        await pumpCard(tester, repo, scale: scale);
+        expect(tester.takeException(), isNull);
+        expect(linkText(), findsOneWidget);
+        final box = tester.getRect(find.ancestor(of: linkText(), matching: find.byType(InkWell)).first);
+        final link = tester.getRect(linkText());
+        expect(link.right, lessThanOrEqualTo(box.right));
+        expect(link.bottom, lessThanOrEqualTo(box.bottom));
+        expect(link.left, greaterThanOrEqualTo(box.left));
+      });
+    }
+
+    testWidgets('13. 2 つの箱の高さがそろう（「一覧 ▶」の 1 行があっても）', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo, scale: 2.0);
+      final used = tester.getRect(find.ancestor(of: linkText(), matching: find.byType(InkWell)).first);
+      final remaining = tester.getRect(find.ancestor(of: find.text('残日数'), matching: find.byType(Container)).first);
+      expect(remaining.height, moreOrLessEquals(used.height));
+    });
+
+    testWidgets('14. 2.0 倍で開いたシートもはみ出さない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo, scale: 2.0);
+      await tester.tap(linkText());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(sheet(), findsOneWidget);
+    });
+  });
+}

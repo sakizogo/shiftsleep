@@ -1,18 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/models/vacation_model.dart';  // N232 3/3
 import 'package:shiftsleep/repositories/vacation_repository.dart';
+import 'package:shiftsleep/services/shift_draft.dart';  // N232 3/3
 import 'package:shiftsleep/services/vacation_allocation.dart';
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3d
+import 'package:shiftsleep/services/vacation_usage_list.dart';  // N232 3/3
+import 'package:shiftsleep/widgets/vacation_usage_list_sheet.dart';  // N232 3/3
 import 'package:shiftsleep/constants/colors.dart';  // ← Week 27 追加
 
 class VacationStatsWidget extends StatefulWidget {
   final String userId;
   // N140 3/4：有休・半休の未確定の 1 行（数字は確定済みだけ。未確定がなければ null）
   final String? pendingText;
+  // N232 3/3：有休の取得日の一覧に出す未確定（シフト管理の VacationDraft）
+  final VacationDraft vacationDraft;
+  // N232 3/3：テストで差し替える（null なら VacationRepository()・DateTime.now）
+  final VacationRepository? repository;
+  final DateTime Function()? clock;
 
   const VacationStatsWidget({
     Key? key,
     required this.userId,
     this.pendingText,
+    this.vacationDraft = const VacationDraft(),
+    this.repository,
+    this.clock,
   }) : super(key: key);
 
   @override
@@ -23,6 +35,8 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
   late VacationRepository _repository;
   double _totalUsed = 0.0;
   FiscalYear? _fiscalYear;  // N66：使用日数を数える付与年度（求まらなければ暦年）
+  FiscalYear? _previousFiscalYear;  // N232 3/3：一覧の前年度（求まらなければ null）
+  List<VacationUsage> _usages = const [];  // N232 3/3：前年度の開始日〜今年度の終了日の使用（一覧に出す）
   VacationBalance? _balance;  // N66：残日数と内訳は付与の割り当て結果から出す
   Map<String, dynamic>? _nextExpiringAccrual;
   // N118 3/4 3d：読み込みの状態。failed のときは数字を「—」にし、内訳・消滅予定は出さない（D4）
@@ -33,7 +47,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
   @override
   void initState() {
     super.initState();
-    _repository = VacationRepository();
+    _repository = widget.repository ?? VacationRepository();
     _loadStats();
   }
 
@@ -43,20 +57,30 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
     try {
       // N66：使用日数は付与年度（今日より後の予定も含む）で数える
       final fiscalYear = await _repository.getCurrentFiscalYear(widget.userId);
-      final fiscalYearUsages = await _repository.getVacationUsageInFiscalYear(widget.userId, fiscalYear);
-      final totalUsed = VacationRepository.usedDaysInFiscalYear(fiscalYearUsages, fiscalYear);
+      // N232 3/3：一覧のために前年度も求め、前年度の開始日〜今年度の終了日を 1 回で読む
+      // 今年度の使用日数もこの結果から数える（usedDaysInFiscalYear が今年度の行だけを足す）
+      final firstAccrualDate = await _repository.getFirstAccrualDate(widget.userId);
+      final previousYear = previousFiscalYear(fiscalYear, firstAccrualDate);
+      final range = vacationUsageListRange(fiscalYear, previousYear);
+      final usages = await _repository.getVacationUsageInRange(widget.userId, range.start, range.end);
+      final fiscalYearUsageCount = usages.where((u) => fiscalYear.contains(u.usageDate)).length;
+      final totalUsed = VacationRepository.usedDaysInFiscalYear(usages, fiscalYear);
       final balance = await _repository.getVacationBalance(widget.userId);
       final nextExpiringAccrual = await _repository.getNextExpiringAccrual(widget.userId);
       debugPrint('📊 N66: 有給統計 残日数=${balance.totalRemaining}, 有効な付与=${balance.totalGranted}, '
           'うち持ち越し=${_carriedOverPart(balance)}, 使用=${balance.totalUsed}');
       debugPrint('📅 N66: 付与年度 ${fiscalYear.start.toIso8601String().split('T')[0]}〜'
           '${fiscalYear.end.toIso8601String().split('T')[0]}${fiscalYear.isCalendarYear ? '（暦年）' : ''}, '
-          '使用 ${fiscalYearUsages.length} 件・$totalUsed 日');
+          '使用 $fiscalYearUsageCount 件・$totalUsed 日');
+      debugPrint('📋 N232: 一覧の前年度 ${previousYear == null ? 'なし' : '${previousYear.start.toIso8601String().split('T')[0]}〜'}, '
+          '読んだ使用 ${usages.length} 件');
 
       if (!mounted) return;
       setState(() {
         _totalUsed = totalUsed;
         _fiscalYear = fiscalYear;
+        _previousFiscalYear = previousYear;
+        _usages = usages;
         _balance = balance;
         _nextExpiringAccrual = nextExpiringAccrual;
         _loadState = VacationLoadState.loaded;
@@ -113,6 +137,32 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
         .fold(0.0, (sum, a) => sum + a.startingDays);
   }
 
+  /// N232 3/3：使用日数の箱を押せるか（読み込めたときだけ。読み込み中・失敗中は押せない）
+  bool get _canOpenUsageList => _loadState == VacationLoadState.loaded && _fiscalYear != null;
+
+  /// N232 3/3：有休の取得日の一覧を開く（今日の日付と、その時点の未確定で列を作る。DB は読み直さない）
+  void _openUsageList() {
+    final fiscalYear = _fiscalYear;
+    if (!_canOpenUsageList || fiscalYear == null) return;
+    final today = (widget.clock ?? DateTime.now)();
+    final current = buildVacationUsageColumn(
+      fiscalYear: fiscalYear,
+      usages: _usages,
+      draft: widget.vacationDraft,
+      today: today,
+    );
+    final previousYear = _previousFiscalYear;
+    final previous = previousYear == null
+        ? null
+        : buildVacationUsageColumn(
+            fiscalYear: previousYear,
+            usages: _usages,
+            draft: widget.vacationDraft,
+            today: today,
+          );
+    showVacationUsageListSheet(context, previous, current);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadState == VacationLoadState.loading) {
@@ -148,12 +198,19 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                 const SizedBox(height: 16),
                 
                 // ========== Week 27: 使用日数（黄色系） + 残日数（青色系）==========
-                Row(
+                // N232 3/3：使用日数の箱だけ「一覧 ▶」の 1 行が増えるので、2 つの箱の高さをそろえる
+                IntrinsicHeight(
+                  child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // 使用日数：黄色系
+                    // N232 3/3：押すと有休の取得日の一覧（読み込めたときだけ押せる。Ink にして押したときの波紋を見せる）
                     Expanded(
-                      child: Container(
+                      child: InkWell(
+                        onTap: _canOpenUsageList ? _openUsageList : null,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Ink(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: AppColors.vacationUsedBg,
@@ -179,7 +236,21 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                                 color: AppColors.vacationUsedText,
                               ),
                             ),
+                            // N232 3/3：押せると分かる小さな文字（読み込み中・失敗中は出さない）
+                            if (_canOpenUsageList)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  vacationUsageListLinkText,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
                           ],
+                        ),
                         ),
                       ),
                     ),
@@ -214,6 +285,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                       ),
                     ),
                   ],
+                ),
                 ),
                 // N65：内訳は割り当て結果から作る（有効な付与 − 有効な付与から使った分 ＝ 残日数）
                 // N66：2 つの枠の下に、横いっぱいの 1 行で出す

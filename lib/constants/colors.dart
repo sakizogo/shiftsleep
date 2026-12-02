@@ -72,5 +72,11 @@ class AppColors {
   static const Color expiryWarningBg = Color(0xFFFFF9E6);      // 薄い黄色（背景）
   static const Color expiryWarningBorder = Color(0xFFF57F17);  // 濃い黄色（枠線）
   static const Color expiryWarningText = Color(0xFFE65100);    // テキスト
+
+  // N232 2/3：有休の取得日の一覧（区切りの文字「予定」「未確定」も出すので、色だけで見分けなくてよい）
+  static const Color vacationPlannedLine = Color(0xFFE69F00);  // 予定の区切りの線（Wong 2011: Orange）
+  static const Color vacationPlannedText = Color(0xFFB35900);  // 予定の区切りの文字・予定の行（白い背景で約 4.8:1）
+  static const Color vacationPendingLine = Color(0xFF9E9E9E);  // 未確定の区切りの線（灰色）
+  static const Color vacationPendingText = Color(0xFF666666);  // 未確定の区切りの文字・未確定の行（白い背景で約 5.7:1）
   // =============================================================================
 }
