@@ -15,6 +15,9 @@ class DatabaseHelper {
 
   static Database? _database;
 
+  /// DB の版（N209：書き出すファイルの db_version にも使う）
+  static const int dbVersion = 19;
+
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initializeDatabase();
@@ -29,7 +32,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 19,  // 18 → 19（N80）
+      version: dbVersion,  // 18 → 19（N80）
       onCreate: _createTables,
       onUpgrade: (db, oldVersion, newVersion) async {
         // ========== Week 3 Day 6-2 修正: shift_patterns テーブル + shifts テーブルの pattern_id カラム追加 ==========
