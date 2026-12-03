@@ -119,6 +119,13 @@ SleepDebtCardColors bodyClockCardColors(BodyClockLevel level) {
   }
 }
 
+/// N215：SJL・SRI の小さいカードの見出しの色（textMuted #999999 は背景との差が 2.5:1 しかなかった）
+/// - 背景 #F0F0F0・#F5F5F5・#FDF0E6・#FFF7E6 のどれとも 4.5:1 以上（5.0〜5.4:1）
+const Color homeStatLabelColor = AppColors.textSecondary;
+
+/// N215：SRI の評価の文字の色（SJL の「正常範囲」と同じ。背景 #F0F0F0 と 14:1）
+const Color sriEvaluationColor = AppColors.textPrimary;
+
 /// N213：見出しのアイコン（色だけに頼らず形でも区別する）
 IconData bodyClockIcon(BodyClockLevel level) {
   switch (level) {
@@ -1296,6 +1303,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   style: AppTextStyles.labelStyle.copyWith(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 11,
+                                    color: homeStatLabelColor,  // N215
                                   ),
                                   textAlign: TextAlign.center,
                                 ),
@@ -1342,6 +1350,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   style: AppTextStyles.labelStyle.copyWith(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 11,
+                                    color: homeStatLabelColor,  // N215
                                   ),
                                   textAlign: TextAlign.center,
                                 ),
@@ -1357,7 +1366,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   sleepProvider.sriEvaluation,
                                   style: AppTextStyles.labelStyle.copyWith(
                                     fontSize: 11,
-                                    color: AppColors.textMuted,
+                                    color: sriEvaluationColor,  // N215
                                   ),
                                   textAlign: TextAlign.center,
                                 ),
