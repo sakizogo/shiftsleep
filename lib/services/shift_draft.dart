@@ -294,6 +294,11 @@ List<String> vacationDraftLines(VacationDraft draft, {Set<DateTime> exclude = co
   return [for (final date in dates) vacationDraftLine(date, draft.entries[date]!)];
 }
 
+/// N216：シフト管理の「登録中のシフト」の一覧を古い順に並べる（年をまたいでも日付で比べる）
+/// - 元の Map は入れた順のまま変えない（カレンダーの検索にも使うため、表示のときだけ並べる）
+List<MapEntry<DateTime, T>> entriesByDate<T>(Map<DateTime, T> map) =>
+    map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+
 /// 詳細確認の有休・半休の見出し
 String vacationDraftHeader(int days) => '📝 有休・半休の未確定 $days日';
 
