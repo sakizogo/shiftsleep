@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shiftsleep/constants/colors.dart';  // N86
 import 'package:shiftsleep/constants/shift_enums.dart';
+import 'package:shiftsleep/models/shift_pattern_model.dart';  // N226 3/3
 import 'package:shiftsleep/models/vacation_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3c
+import 'package:shiftsleep/services/vacation_usage_shift.dart';  // N226 3/3
 
 class VacationUsageScreen extends StatefulWidget {
   final String userId;
@@ -34,6 +36,8 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
   VacationLoadState _loadState = VacationLoadState.loading;
   // N118 3/4 3c：再読み込み中（二度押し防止）
   bool _isReloading = false;
+  // N226 3/3：記録中（確認のダイアログを出しているあいだも含む。二度押し・ダイアログの二重表示を防ぐ）
+  bool _isRecording = false;
 
   bool get _canEdit => canAddVacationUsage(_loadState);
 
@@ -167,8 +171,9 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
   }
 
   // 有給使用を記録
+  // N226 3/3：記録中は記録ボタンを押せない（二度押し・ダイアログの二重表示を防ぐ）
   Future<void> _recordVacationUsage() async {
-    if (!_canEdit) return;  // N118 3/4 3c
+    if (!_canEdit || _isRecording) return;  // N118 3/4 3c
     if (_selectedUsageDate == null) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -189,13 +194,62 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
     final usageDate = _selectedUsageDate!;
     final day = DateTime(usageDate.year, usageDate.month, usageDate.day);
     final daysUsed = _selectedDaysUsed!;  // ボタンで選択した 1.0 or 0.5 を使う
+    final reason = _reasonController.text.isEmpty ? null : _reasonController.text;
     // N118 3/4 3c：失敗の ❌ は画面を閉じたあとでも出す（await 前に取得）
+    // N226 3/3：✅・⚠️ も同じ messenger で出す
     final messenger = ScaffoldMessenger.of(context);
 
+    setState(() => _isRecording = true);
+    try {
+      // N226 3/3：その日のシフトのパターンを先に読む（確認を出すかの判定と、N101 の半休の判定に使う）
+      // 読めなければ何も記録しない
+      final ShiftPatternModel? pattern;
+      try {
+        pattern = await _shiftPatternOn(day);
+      } catch (e) {
+        debugPrint('❌ N226: $day のシフトを読めなかったため、有休を記録しません: $e');
+        _showRecordResult(messenger, vacationRecordFailedText);
+        return;
+      }
+
+      var choice = VacationUsageShiftChoice.recordOnly;
+      if (shouldAskReplaceWithVacation(daysUsed: daysUsed, pattern: pattern)) {
+        if (!mounted) return;
+        choice = await _askReplaceWithVacation(
+          day,
+          pattern!.patternName,
+          isToday: isVacationUsageToday(day, DateTime.now()),
+        );
+      }
+
+      switch (choice) {
+        case VacationUsageShiftChoice.cancel:
+          debugPrint('ℹ️ N226: $day の有休の記録をやめました');
+          return;
+        case VacationUsageShiftChoice.replace:
+          await _recordReplacingShift(messenger, day, pattern!, reason);
+        case VacationUsageShiftChoice.recordOnly:
+          await _recordUsageOnly(messenger, usageDate, day, daysUsed, pattern, reason);
+      }
+    } finally {
+      if (mounted) setState(() => _isRecording = false);
+    }
+  }
+
+  /// 今までの記録（N226 の［有休だけ記録する］と、確認を出さないとき）
+  /// N226 3/3（D6）：❌ に例外の中身を入れない（debugPrint にだけ出す）
+  Future<void> _recordUsageOnly(
+    ScaffoldMessengerState messenger,
+    DateTime usageDate,
+    DateTime day,
+    double daysUsed,
+    ShiftPatternModel? pattern,
+    String? reason,
+  ) async {
     try {
       // N101：有休パターンの日に半休を入れたら、N99 と同じく有休パターンを外す（シフトなし＋半休にする）
       // 出勤・休日などは残す（N77 の共存）。1.0 はシフトに触らない
-      if (daysUsed == 0.5 && await _shiftTypeOn(day) == ShiftType.vacation) {
+      if (daysUsed == 0.5 && pattern?.patternType == ShiftType.vacation) {
         await _shiftRepository.deleteShift(day);
         await AlarmService.cancelPreAlarm(day);
       }
@@ -203,44 +257,129 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
         widget.userId,
         usageDate,
         daysUsed,
-        _reasonController.text.isEmpty ? null : _reasonController.text,
+        reason,
       );
     } catch (e) {
       debugPrint('Error recording vacation usage: $e');
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(content: Text('❌ 有給使用の記録に失敗しました: $e')),
-      );
+      _showRecordResult(messenger, vacationRecordFailedText);
       if (!mounted) return;
       // シフトだけ消えて行が入らなかった場合もあるので、画面を DB に合わせる
       _loadData();
       return;
     }
-    if (!mounted) return;
 
+    _showRecordResult(messenger, '✅ 有給使用を記録しました');
+    _finishRecorded();
+  }
+
+  /// N226 3/3：［置き換える］。シフトを有休のパターンに置き換えて有休を記録し（1 つの transaction）、
+  /// 書けたらその日の pre を時刻に関係なく 1 回取り消す
+  Future<void> _recordReplacingShift(
+    ScaffoldMessengerState messenger,
+    DateTime day,
+    ShiftPatternModel pattern,
+    String? reason,
+  ) async {
+    try {
+      await _shiftRepository.replaceShiftWithVacation(
+        date: day,
+        expectedPatternId: pattern.id,
+        userId: widget.userId,
+        reason: reason,
+      );
+    } on ShiftChangedException catch (e) {
+      debugPrint('❌ N226: シフトが変わっていたため、記録しませんでした: $e');
+      _showRecordResult(messenger, vacationReplaceShiftChangedText);
+      return;
+    } catch (e) {
+      debugPrint('❌ N226: シフトを有休に置き換えられませんでした（何も変えていません）: $e');
+      _showRecordResult(messenger, vacationRecordFailedText);
+      return;
+    }
+
+    var preCancelled = false;
+    try {
+      preCancelled = await AlarmService.cancelPreAlarm(day);
+    } catch (e) {
+      debugPrint('❌ N226: $day の出勤前アラームを取り消せませんでした: $e');
+    }
+    if (!preCancelled) debugPrint('⚠️ N226: $day の出勤前アラームを取り消せませんでした');
+
+    _showRecordResult(messenger, vacationReplacedMessage(day, isToday: isVacationUsageToday(day, DateTime.now())));
+    if (!preCancelled) {
+      // ✅ を消さずに続けて出す
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(vacationReplacePreCancelFailedText),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 6),
+        ),
+      );
+    }
+    _finishRecorded();
+  }
+
+  /// N226 3/3：記録の結果（✅・❌）を、前の SnackBar を消してから出す（色は今までと同じ既定の色）
+  void _showRecordResult(ScaffoldMessengerState messenger, String text) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// 記録できたあと：入力を消してフォームを閉じ、一覧を読み直す（画面が閉じていれば何もしない）
+  void _finishRecorded() {
+    if (!mounted) return;
     setState(() {
       _reasonController.clear();
       _selectedDaysUsed = null;  // ========== Week 14 修正：リセット ==========
       _selectedUsageDate = null;
       _showAddForm = false;
     });
-
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('✅ 有給使用を記録しました')),
-    );
     _loadData();
   }
 
-  /// N101：その日のシフトのパターンの種類（シフトがない・読めないときは null ＝シフトなし扱い）
-  Future<ShiftType?> _shiftTypeOn(DateTime day) async {
+  /// N226 3/3：出勤のシフトがある日に有休（1.0 日）を記録するときの確認
+  /// ［やめる］・ダイアログの外 → cancel
+  Future<VacationUsageShiftChoice> _askReplaceWithVacation(
+    DateTime day,
+    String patternName, {
+    required bool isToday,
+  }) async {
+    final choice = await showDialog<VacationUsageShiftChoice>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(replaceWithVacationDialogTitle),
+        content: Text(replaceWithVacationDialogBody(day, patternName, isToday: isToday)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(VacationUsageShiftChoice.cancel),
+            child: const Text(replaceWithVacationCancelLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(VacationUsageShiftChoice.recordOnly),
+            child: const Text(replaceWithVacationRecordOnlyLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(VacationUsageShiftChoice.replace),
+            child: const Text(replaceWithVacationReplaceLabel),
+          ),
+        ],
+      ),
+    );
+    return choice ?? VacationUsageShiftChoice.cancel;
+  }
+
+  /// N226 3/3：その日のシフトのパターン（シフトがない・pattern_id がない・パターンが見つからないときは null）
+  /// 読めなければ例外（呼び出し元で失敗として扱う）
+  Future<ShiftPatternModel?> _shiftPatternOn(DateTime day) async {
     final shifts = await _shiftRepository.getShiftsForDateRange(day, day);
     if (shifts.isEmpty) return null;
     final patternId = shifts.first['pattern_id'] as String?;
     if (patternId == null) return null;
-    final pattern = await _shiftRepository.getPatternById(patternId);
-    return pattern?.patternType;
+    return _shiftRepository.getPatternById(patternId);
   }
+
+  /// N101：その日のシフトのパターンの種類（シフトがないときは null ＝シフトなし扱い）
+  Future<ShiftType?> _shiftTypeOn(DateTime day) async => (await _shiftPatternOn(day))?.patternType;
 
   // 使用履歴を削除
   Future<void> _deleteVacationUsage(VacationUsage usage) async {
@@ -617,7 +756,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton(
-                        onPressed: _recordVacationUsage,
+                        onPressed: _isRecording ? null : _recordVacationUsage,  // N226 3/3：記録中は押せない
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size(double.infinity, 48),
                           backgroundColor: Colors.green,

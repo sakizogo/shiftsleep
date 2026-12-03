@@ -237,28 +237,41 @@ class VacationRepository {
       reason: reason,
     );
 
-    // N68：同じ日の行が増え続けないように、その日の既存行を消してから入れる
-    // 条件は deleteVacationUsageByDate と同じ（その日の 'YYYY-MM-DD' 以上、翌日の 'YYYY-MM-DD' 未満。Z ありの行にも当たる）
-    final nextDay = DateTime(usageDate.year, usageDate.month, usageDate.day + 1);
-    final dateString = normalizedDate.toIso8601String().split('T')[0];
-    final nextDateString = nextDay.toIso8601String().split('T')[0];
-
-    await db.transaction((txn) async {
-      final deletedCount = await txn.delete(
-        'vacation_usage',
-        where: 'user_id = ? AND usage_date >= ? AND usage_date < ?',
-        whereArgs: [userId, dateString, nextDateString],
-      );
-      debugPrint('🗑️ N68: 同じ日の既存行を $deletedCount 件削除');
-
-      await txn.insert(
-        'vacation_usage',
-        usage.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    });
+    // N226 2/3：その日の既存行を消してから入れる処理（N68）は insertUsageIn に切り出した
+    await db.transaction((txn) => insertUsageIn(txn, usage));
 
     print('✅ VacationUsage recorded: userId=$userId, daysUsed=$daysUsed');
+  }
+
+  /// N68：その日の行を消すときの範囲（その日の 'YYYY-MM-DD' 以上、翌日の 'YYYY-MM-DD' 未満。Z ありの行にも当たる）
+  /// 条件は deleteVacationUsageByDate と同じ。年・月・日の数字をそのまま使う（toLocal() は通さない）
+  static ({String start, String endExclusive}) usageDayKeys(DateTime usageDate) {
+    final day = DateTime(usageDate.year, usageDate.month, usageDate.day);
+    final nextDay = DateTime(usageDate.year, usageDate.month, usageDate.day + 1);
+    return (
+      start: day.toIso8601String().split('T')[0],
+      endExclusive: nextDay.toIso8601String().split('T')[0],
+    );
+  }
+
+  /// N68：同じ日の行が増え続けないように、その日（usage.usageDate）の既存行を消してから usage を入れる
+  /// N226 2/3：recordVacationUsage から切り出した。渡された txn だけを使う
+  /// （トランザクションの途中で DatabaseHelper の db を呼ぶと sqflite が固まるため。applyVacationChanges と同じ）
+  /// 失敗したら例外がそのまま上がり、呼び出し元のトランザクションごと戻る
+  static Future<void> insertUsageIn(DatabaseExecutor txn, VacationUsage usage) async {
+    final keys = usageDayKeys(usage.usageDate);
+    final deletedCount = await txn.delete(
+      'vacation_usage',
+      where: 'user_id = ? AND usage_date >= ? AND usage_date < ?',
+      whereArgs: [usage.userId, keys.start, keys.endExclusive],
+    );
+    debugPrint('🗑️ N68: 同じ日の既存行を $deletedCount 件削除');
+
+    await txn.insert(
+      'vacation_usage',
+      usage.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   /// N140 3/4：カレンダーから入れた有休・半休の使用理由

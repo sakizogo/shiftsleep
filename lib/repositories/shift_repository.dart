@@ -4,9 +4,22 @@ import 'package:shiftsleep/database/database_helper.dart';
 import 'package:shiftsleep/models/app_settings.dart';  // ← app_settings（アンダースコア）
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/models/calendar_event.dart';
+import 'package:shiftsleep/models/vacation_model.dart';  // N226 2/3
 import 'package:shiftsleep/repositories/vacation_repository.dart';  // N140 3/4
+import 'package:shiftsleep/services/vacation_usage_shift.dart';  // N226 2/3
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+
+/// N226 2/3：replaceShiftWithVacation で、その日のシフトが確認を出したときから変わっていた（行がないときも）
+/// 何も変えていない。画面は vacationReplaceShiftChangedText で知らせる
+class ShiftChangedException implements Exception {
+  final String shiftDate;  // 'YYYY-MM-DD'
+
+  const ShiftChangedException(this.shiftDate);
+
+  @override
+  String toString() => 'ShiftChangedException($shiftDate)';
+}
 
 /// シフトパターンのRepository
 /// sqlfite を使用したパターン管理（CRUD操作）
@@ -227,6 +240,70 @@ class ShiftRepository {
     } catch (e) {
       debugPrint('❌ Error replacing shifts: $e');
       rethrow;  // N117：画面で失敗を知らせ、確定前の状態に残す
+    }
+  }
+
+  /// N226 2/3：その日の shifts の行が、確認を出したときのパターンのままか
+  /// 行がない・どれかの行の pattern_id が違えば false（何も変えずに ShiftChangedException にする）
+  static bool shiftRowsMatch(List<Map<String, Object?>> rows, String expectedPatternId) =>
+      rows.isNotEmpty && rows.every((row) => row['pattern_id'] == expectedPatternId);
+
+  /// N226 2/3：有給使用記録の画面で、出勤のシフトを有休のパターンに置き換えて、有休（1.0 日）を記録する
+  /// カレンダーで有休を入れて確定したとき（N78）と同じ結果にする。1 つのトランザクションで行い、中では txn だけを使う
+  /// 1. その日の行の pattern_id が expectedPatternId（確認を出したときのパターン）と同じかを確かめる
+  ///    違う・行がない → ShiftChangedException（何も変えない）
+  /// 2. その行の pattern_id を有休のパターン（vacationFullPatternId）にし、updated_at も書き換える（0 件なら StateError）
+  /// 3. その日の vacation_usage を消してから 1.0 を入れる（理由はユーザーが入れたまま。N68 の insertUsageIn）
+  /// 失敗したらトランザクションごと戻り（DB は元のまま）、例外を呼び出し元に投げる
+  /// 出勤前アラーム（pre）の取り消しは、呼び出し元（画面）が成功したあとに行う
+  Future<void> replaceShiftWithVacation({
+    required DateTime date,
+    required String expectedPatternId,
+    required String userId,
+    String? reason,
+  }) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    final dateStr = normalized.toIso8601String().split('T').first;  // deleteShift と同じ 2026-08-06 形式
+    try {
+      final db = await _databaseHelper.database;
+      await db.transaction((txn) async {
+        final rows = await txn.query(
+          'shifts',
+          columns: ['pattern_id'],
+          where: 'user_id = ? AND shift_date = ?',
+          whereArgs: [_userId, dateStr],
+        );
+        if (!shiftRowsMatch(rows, expectedPatternId)) {
+          throw ShiftChangedException(dateStr);
+        }
+
+        final updated = await txn.update(
+          'shifts',
+          {
+            'pattern_id': vacationFullPatternId,
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          where: 'user_id = ? AND shift_date = ?',
+          whereArgs: [_userId, dateStr],
+        );
+        if (updated == 0) {
+          throw StateError('シフトを有休に置き換えられませんでした（$dateStr）');
+        }
+
+        await VacationRepository.insertUsageIn(
+          txn,
+          VacationUsage.create(
+            userId: userId,
+            usageDate: normalized,
+            daysUsed: 1.0,
+            reason: reason,
+          ),
+        );
+      });
+      debugPrint('✅ N226: $dateStr のシフト（$expectedPatternId）を有休に置き換え、有休 1.0 日を記録しました');
+    } catch (e) {
+      debugPrint('❌ N226: $dateStr のシフトを有休に置き換えられませんでした: $e');
+      rethrow;
     }
   }
 
