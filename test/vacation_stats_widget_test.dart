@@ -109,6 +109,7 @@ Future<void> pumpCard(
 }
 
 Finder linkText() => find.text(vacationUsageListLinkText);
+Finder linkIcon() => find.byIcon(Icons.chevron_right);  // N236
 Finder sheet() => find.byType(VacationUsageListSheet);
 Finder inSheetColumn(String keyName, Finder f) => find.descendant(
       of: find.byKey(ValueKey('vacationUsageColumn-$keyName')),
@@ -151,11 +152,12 @@ void main() {
     });
   });
 
-  group('一覧 ▶', () {
-    testWidgets('4. 読み込めたら「一覧 ▶」が出て、押すとシートが開く（前年度・今年度の列）', (tester) async {
+  group('一覧 ›', () {
+    testWidgets('4. 読み込めたら「一覧 ›」が出て、押すとシートが開く（前年度・今年度の列）', (tester) async {
       final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
       await pumpCard(tester, repo);
       expect(linkText(), findsOneWidget);
+      expect(linkIcon(), findsOneWidget);
       await tester.tap(linkText());
       await tester.pumpAndSettle();
       expect(sheet(), findsOneWidget);
@@ -222,34 +224,50 @@ void main() {
       expect(inSheetColumn('current', find.text('12/24')), findsOneWidget);
       expect(inSheetColumn('current', find.text('計 3.5 日')), findsOneWidget);
     });
+
+    testWidgets('15. 「一覧」の文字に絵文字になる ▶（U+25B6）を使わず、矢印はアイコンで出す（N236）', (tester) async {
+      expect(vacationUsageListLinkText.contains('▶'), isFalse);
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
+      await pumpCard(tester, repo);
+      expect(find.textContaining('▶'), findsNothing);
+      // アイコンは「一覧」の右に並ぶ
+      expect(tester.getRect(linkIcon()).left, greaterThanOrEqualTo(tester.getRect(linkText()).right));
+      // アイコンを押しても開く
+      await tester.tap(linkIcon());
+      await tester.pumpAndSettle();
+      expect(sheet(), findsOneWidget);
+    });
   });
 
   group('読み込み中・失敗中', () {
-    testWidgets('9. 読み込み中は「一覧 ▶」が出ない', (tester) async {
+    testWidgets('9. 読み込み中は「一覧 ›」が出ない', (tester) async {
       final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
         ..hold = Completer<void>();
       await pumpCard(tester, repo, settle: false);
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(linkText(), findsNothing);
+      expect(linkIcon(), findsNothing);
       repo.hold!.complete();
       await tester.pumpAndSettle();
       expect(linkText(), findsOneWidget);
+      expect(linkIcon(), findsOneWidget);
     });
 
-    testWidgets('10. 失敗中は「—」と［再読み込み］・「一覧 ▶」は出ず、箱を押しても開かない', (tester) async {
+    testWidgets('10. 失敗中は「—」と［再読み込み］・「一覧 ›」は出ず、箱を押しても開かない', (tester) async {
       final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
         ..fail = true;
       await pumpCard(tester, repo);
       expect(find.text(vacationStatsLoadFailedText), findsOneWidget);
       expect(find.text('—'), findsNWidgets(2));
       expect(linkText(), findsNothing);
+      expect(linkIcon(), findsNothing);
       await tester.tap(find.text('使用日数'));
       await tester.pumpAndSettle();
       expect(sheet(), findsNothing);
     });
 
-    testWidgets('11. ［再読み込み］で読めたら「一覧 ▶」が出て開ける', (tester) async {
+    testWidgets('11. ［再読み込み］で読めたら「一覧 ›」が出て開ける', (tester) async {
       final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
         ..fail = true;
       await pumpCard(tester, repo);
@@ -265,7 +283,7 @@ void main() {
 
   group('文字の大きさ', () {
     for (final scale in [1.0, 1.3, 2.0]) {
-      testWidgets('12. 幅 360dp・$scale 倍：カードがはみ出さず、「一覧 ▶」が使用日数の箱の中に出る', (tester) async {
+      testWidgets('12. 幅 360dp・$scale 倍：カードがはみ出さず、「一覧 ›」が使用日数の箱の中に出る', (tester) async {
         final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
         await pumpCard(tester, repo, scale: scale);
         expect(tester.takeException(), isNull);
@@ -275,10 +293,14 @@ void main() {
         expect(link.right, lessThanOrEqualTo(box.right));
         expect(link.bottom, lessThanOrEqualTo(box.bottom));
         expect(link.left, greaterThanOrEqualTo(box.left));
+        // N236：アイコンも箱の中
+        final icon = tester.getRect(linkIcon());
+        expect(icon.right, lessThanOrEqualTo(box.right));
+        expect(icon.bottom, lessThanOrEqualTo(box.bottom));
       });
     }
 
-    testWidgets('13. 2 つの箱の高さがそろう（「一覧 ▶」の 1 行があっても）', (tester) async {
+    testWidgets('13. 2 つの箱の高さがそろう（「一覧 ›」の 1 行があっても）', (tester) async {
       final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages());
       await pumpCard(tester, repo, scale: 2.0);
       final used = tester.getRect(find.ancestor(of: linkText(), matching: find.byType(InkWell)).first);

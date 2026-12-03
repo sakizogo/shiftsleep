@@ -1212,7 +1212,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
               children: [
                 Text(shiftListHeader(_shiftMap.length, draft, vacationDraft), style: AppTextStyles.bodyTextStyle.copyWith(fontWeight: FontWeight.w600, fontSize: 12)),
                 const SizedBox(height: 6.0),
-                ..._shiftMap.entries.map((entry) {
+                ...entriesByDate(_shiftMap).map((entry) {  // N216：古い順
                   final patternColor = entry.value.pattern?.color ?? Colors.grey;
                   return Padding(
                     padding: const EdgeInsets.only(top: 4.0),

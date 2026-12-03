@@ -824,4 +824,47 @@ void main() {
       );
     });
   });
+
+  group('entriesByDate（N216）', () {
+    test('入れた順がバラバラでも古い順に並ぶ', () {
+      final map = {
+        DateTime(2026, 11, 17): 'a',
+        DateTime(2026, 11, 21): 'b',
+        DateTime(2026, 11, 16): 'c',
+        DateTime(2026, 11, 1): 'd',
+        DateTime(2026, 11, 8): 'e',
+      };
+      expect(entriesByDate(map).map((e) => e.key).toList(), [
+        DateTime(2026, 11, 1),
+        DateTime(2026, 11, 8),
+        DateTime(2026, 11, 16),
+        DateTime(2026, 11, 17),
+        DateTime(2026, 11, 21),
+      ]);
+      expect(entriesByDate(map).map((e) => e.value).toList(), ['d', 'e', 'c', 'a', 'b']);
+    });
+
+    test('年をまたいでも日付順（12/30・12/31・1/2）', () {
+      final map = {
+        DateTime(2025, 12, 30): 1,
+        DateTime(2026, 1, 2): 2,
+        DateTime(2025, 12, 31): 3,
+      };
+      expect(entriesByDate(map).map((e) => e.key).toList(), [
+        DateTime(2025, 12, 30),
+        DateTime(2025, 12, 31),
+        DateTime(2026, 1, 2),
+      ]);
+    });
+
+    test('空なら空', () {
+      expect(entriesByDate(<DateTime, int>{}), isEmpty);
+    });
+
+    test('元の Map の順は変えない', () {
+      final map = {DateTime(2026, 11, 17): 1, DateTime(2026, 11, 1): 2};
+      entriesByDate(map);
+      expect(map.keys.toList(), [DateTime(2026, 11, 17), DateTime(2026, 11, 1)]);
+    });
+  });
 }
