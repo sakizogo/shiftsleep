@@ -9,7 +9,8 @@ import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/shift_draft.dart';
 
 /// 使用日数の箱に足す、押せると分かる小さな文字
-const vacationUsageListLinkText = '一覧 ▶';
+/// N236：▶（U+25B6）は端末によって絵文字になるので使わない。右に Icons.chevron_right を並べる
+const vacationUsageListLinkText = '一覧';
 
 /// ボトムシートの見出し
 const vacationUsageListTitle = '有休の取得日';

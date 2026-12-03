@@ -198,7 +198,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                 const SizedBox(height: 16),
                 
                 // ========== Week 27: 使用日数（黄色系） + 残日数（青色系）==========
-                // N232 3/3：使用日数の箱だけ「一覧 ▶」の 1 行が増えるので、2 つの箱の高さをそろえる
+                // N232 3/3：使用日数の箱だけ「一覧 ›」の 1 行が増えるので、2 つの箱の高さをそろえる
                 IntrinsicHeight(
                   child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -237,16 +237,27 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                               ),
                             ),
                             // N232 3/3：押せると分かる小さな文字（読み込み中・失敗中は出さない）
+                            // N236：記号の ▶ は端末によって絵文字になるので、フォントによらないアイコンにする
                             if (_canOpenUsageList)
                               Align(
                                 alignment: Alignment.centerRight,
-                                child: Text(
-                                  vacationUsageListLinkText,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      vacationUsageListLinkText,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 14,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
                                 ),
                               ),
                           ],
