@@ -488,10 +488,10 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
         title: const Text('有給使用記録'),
         elevation: 0,
       ),
-      // N120：統計・フォーム・履歴をまとめて 1 つのスクロールに。下は「使用記録を追加」とかぶらない余白
+      // N120：統計・フォーム・履歴をまとめて 1 つのスクロールに。下は「使用記録を追加」とかぶらない余白（N217：ナビゲーションバーの分も足す）
       body: ListView(
         controller: _scrollController,
-        padding: const EdgeInsets.only(bottom: 96.0),
+        padding: EdgeInsets.only(bottom: 96.0 + MediaQuery.paddingOf(context).bottom),
         children: [
           // 📊 統計情報
           Padding(
