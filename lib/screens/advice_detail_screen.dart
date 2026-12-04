@@ -97,7 +97,8 @@ class _AdviceDetailScreenState extends State<AdviceDetailScreen> {
 
           // アドバイスリスト表示
           return ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            // N217：下はナビゲーションバーの分も足す
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
             itemCount: advices.length,
             itemBuilder: (context, index) {
               final advice = advices[index];

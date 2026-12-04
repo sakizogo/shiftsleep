@@ -103,6 +103,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
         ),
       ),
       body: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),  // N217：ナビゲーションバーの分
         child: Padding(
           padding: const EdgeInsets.symmetric(
             vertical: AppDimensions.sectionPaddingVertical,

@@ -51,6 +51,7 @@ class CalendarEventScreenState extends State<CalendarEventScreen> {
         elevation: 0,
       ),
       body: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),  // N217：ナビゲーションバーの分
         child: Padding(
           padding: const EdgeInsets.all(AppDimensions.sectionPaddingHorizontal),
           child: Column(
