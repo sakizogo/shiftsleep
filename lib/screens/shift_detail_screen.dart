@@ -28,6 +28,8 @@ class ShiftDetailScreen extends StatefulWidget {
   final int Function()? confirmedDays;
   // N140 3/4：有休・半休の未確定（確定で同じトランザクションに書く。表示にも使う）
   final VacationDraft Function()? vacationDraft;
+  // N245：シフトの未確定の差分（過去の日の（📝未確定 n）とカードの印。表示だけに使う）
+  final ShiftDraft Function()? shiftDraft;
 
   const ShiftDetailScreen({
     Key? key,
@@ -38,6 +40,7 @@ class ShiftDetailScreen extends StatefulWidget {
     this.onChanged,
     this.confirmedDays,
     this.vacationDraft,
+    this.shiftDraft,
   }) : super(key: key);
 
   @override
@@ -49,6 +52,7 @@ class _ShiftDetailScreenState extends State<ShiftDetailScreen> {
   late TimeOfDay _customEndTime;
   final ShiftRepository _shiftRepository = ShiftRepository();  // ========== Week 3 Day 6-2 追加 ==========
   bool _isSaving = false;  // N117：確定の処理中（上下 2 つの確定ボタンを押せなくする）
+  bool _showPastDays = false;  // N245：過去の日を開いているか（覚えない。毎回たたんだ状態で始める）
 
   @override
   void initState() {
@@ -63,6 +67,15 @@ class _ShiftDetailScreenState extends State<ShiftDetailScreen> {
     final sortedDates = widget.shiftDataMap.keys.toList()..sort();
     // N140 3/4：有休・半休の未確定（確定でシフトと一緒に書く）
     final vacationDraft = widget.vacationDraft?.call() ?? const VacationDraft();
+    // N245：過去の日はたたむ（表示だけ。widget.shiftDataMap は変えず、確定は全部を使う）
+    // 区切り・数え方は登録中の一覧（N244）と同じ。カードはシフトだけなので、有休・半休だけの行は数えない（G1）
+    final shiftDraft = widget.shiftDraft?.call() ?? const ShiftDraft();
+    final splitDates = splitPastDays(sortedDates, (date) => date, DateTime.now());
+    final pastCounts = pastDaysCounts(
+      pastShiftDates: splitDates.past,
+      pastVacationOnlyDates: const [],
+      draft: shiftDraft,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
@@ -229,16 +242,12 @@ const SizedBox(height: AppDimensions.paddingLarge),
                     ),
                   ),
                 )
-              else
-                ...sortedDates.map((date) {
-                  final shiftData = widget.shiftDataMap[date]!;
-                  return Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: AppDimensions.paddingSmall,
-                    ),
-                    child: _buildShiftCard(date, shiftData),
-                  );
-                }).toList(),
+              else ...[
+                // N245：過去の日は見出しのすぐ下の 1 行にたたむ（0 件なら出さない）。開くと過去のカード → 今日以降のカード
+                if (pastCounts.count > 0) _buildPastDaysToggle(pastCounts.count, pastCounts.pending),
+                if (_showPastDays) ...splitDates.past.map((date) => _buildShiftCardRow(date, shiftDraft)),
+                ...splitDates.current.map((date) => _buildShiftCardRow(date, shiftDraft)),
+              ],
 
               const SizedBox(height: AppDimensions.paddingMedium),
 
@@ -279,9 +288,53 @@ const SizedBox(height: AppDimensions.paddingLarge),
     );
   }
 
+  /// N245：一覧の 1 枚（カードの下の余白つき。過去の日も今日以降も同じ形）
+  /// 📝未確定の印は登録中の一覧（N244）と同じ判定（同じ差分にその日があるか）
+  Widget _buildShiftCardRow(DateTime date, ShiftDraft shiftDraft) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        bottom: AppDimensions.paddingSmall,
+      ),
+      child: _buildShiftCard(
+        date,
+        widget.shiftDataMap[date]!,
+        pending: shiftDraft.entries.containsKey(date),
+      ),
+    );
+  }
+
+  /// N245：過去の日をたたむ・開く行（登録中の一覧 N244 と同じ作り。押せる高さ 48dp 以上。大きい文字では折り返す）
+  Widget _buildPastDaysToggle(int count, int pending) {
+    return Semantics(
+      button: true,  // TalkBack でボタンと伝わるように
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _showPastDays = !_showPastDays),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  pastDaysToggleLabel(count: count, pending: pending, expanded: _showPastDays),
+                  style: AppTextStyles.bodyTextStyle.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryGradientStart,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// ========== Week 6 Fix C: シフトカード（色表示機能追加） ==========
   /// シフトカード
-  Widget _buildShiftCard(DateTime date, ShiftData shiftData) {
+  /// N245：pending なら日付の後ろに「📝未確定」を付ける（G2）
+  Widget _buildShiftCard(DateTime date, ShiftData shiftData, {required bool pending}) {
     final pattern = shiftData.pattern;
     final patternColor = pattern?.color ?? AppColors.textMuted;
 
@@ -321,7 +374,7 @@ const SizedBox(height: AppDimensions.paddingLarge),
               // N242：年も出す。大きい文字では「休日」の札を押し出さないよう折り返す
               Flexible(
                 child: Text(
-                  shiftDateText(date),
+                  '${shiftDateText(date)}${pending ? ' 📝未確定' : ''}',  // N245：登録中の一覧と同じ印
                   style: AppTextStyles.bodyTextStyle.copyWith(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,

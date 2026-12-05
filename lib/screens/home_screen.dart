@@ -907,6 +907,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onChanged: _onDetailsEdited,  // N140 2/4・3/4
             confirmedDays: () => _shiftDraftStore.confirmedCount,  // N140 2/4
             vacationDraft: () => _shiftDraftStore.vacationDraft,  // N140 3/4
+            shiftDraft: () => _shiftDraftStore.draft,  // N245：過去の日の（📝未確定 n）とカードの印に使う
             // N140：DB に書けたら未確定はなくなる
             onConfirmed: () {
               _shiftDraftStore.clear();
