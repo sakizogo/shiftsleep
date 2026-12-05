@@ -282,7 +282,6 @@ const SizedBox(height: AppDimensions.paddingLarge),
   /// ========== Week 6 Fix C: シフトカード（色表示機能追加） ==========
   /// シフトカード
   Widget _buildShiftCard(DateTime date, ShiftData shiftData) {
-    final dayOfWeek = _getDayOfWeek(date);
     final pattern = shiftData.pattern;
     final patternColor = pattern?.color ?? AppColors.textMuted;
 
@@ -319,11 +318,14 @@ const SizedBox(height: AppDimensions.paddingLarge),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${date.month}月${date.day}日（${dayOfWeek}）',
-                style: AppTextStyles.bodyTextStyle.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
+              // N242：年も出す。大きい文字では「休日」の札を押し出さないよう折り返す
+              Flexible(
+                child: Text(
+                  shiftDateText(date),
+                  style: AppTextStyles.bodyTextStyle.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
                 ),
               ),
               // N104：削除済みの仮パターンも種類は dayOff だが、「休日」の札は出さない
@@ -431,7 +433,7 @@ const SizedBox(height: AppDimensions.paddingLarge),
       builder: (context) {
         return AlertDialog(
           title: Text(
-            '${date.month}月${date.day}日のシフト編集',
+            '${shiftDateText(date)}のシフト編集',  // N242
             style: AppTextStyles.sectionTitleStyle,
           ),
           content: SingleChildScrollView(
@@ -550,12 +552,6 @@ const SizedBox(height: AppDimensions.paddingLarge),
         );
       },
     );
-  }
-
-  /// 曜日を取得
-  String _getDayOfWeek(DateTime date) {
-    const days = ['月', '火', '水', '木', '金', '土', '日'];
-    return days[date.weekday - 1];
   }
 
   /// ========== Phase 3.2 修正: シフト保存 + アラームスケジュール ==========

@@ -1219,24 +1219,29 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 16,
-                              height: 16,
-                              decoration: BoxDecoration(
-                                color: patternColor,
-                                border: Border.all(color: patternColor.withOpacity(0.5), width: 1),
-                                borderRadius: BorderRadius.circular(2),
+                        // N242：大きい文字でも × を押し出さないよう、日付とパターン名の側を折り返す
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: patternColor,
+                                  border: Border.all(color: patternColor.withOpacity(0.5), width: 1),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              '${entry.key.month}/${entry.key.day}: ${entry.value.pattern?.patternName ?? ''}'
-                              '${draft.entries.containsKey(entry.key) ? ' 📝未確定' : ''}',
-                              style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
+                              const SizedBox(width: 8.0),
+                              Expanded(
+                                child: Text(
+                                  '${shiftDateText(entry.key)}: ${entry.value.pattern?.patternName ?? ''}'  // N242：年と曜日も出す
+                                  '${draft.entries.containsKey(entry.key) ? ' 📝未確定' : ''}',
+                                  style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         GestureDetector(
                           onTap: () => _deleteShiftEntry(entry.key),

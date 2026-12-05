@@ -772,15 +772,15 @@ void main() {
         current: {dayA: 0.5, dayC: 0.5},
       );
       expect(vacationDraftLines(draft), [
-        '11/10 🌤️ 半休を入れる',
-        '11/11 🏖️ 有休を消す',
-        '11/12 🌤️ 半休にする（有休から）',
+        '2026/11/10（火） 🌤️ 半休を入れる',
+        '2026/11/11（水） 🏖️ 有休を消す',
+        '2026/11/12（木） 🌤️ 半休にする（有休から）',
       ]);
     });
 
     test('vacationDraftLines は exclude の日を出さない', () {
       final draft = computeVacationDraft(base: {}, current: {dayA: 1.0, dayB: 0.5});
-      expect(vacationDraftLines(draft, exclude: {dayA}), ['11/11 🌤️ 半休を入れる']);
+      expect(vacationDraftLines(draft, exclude: {dayA}), ['2026/11/11（水） 🌤️ 半休を入れる']);
     });
 
     test('詳細確認の見出し', () {
@@ -865,6 +865,29 @@ void main() {
       final map = {DateTime(2026, 11, 17): 1, DateTime(2026, 11, 1): 2};
       entriesByDate(map);
       expect(map.keys.toList(), [DateTime(2026, 11, 17), DateTime(2026, 11, 1)]);
+    });
+  });
+
+  group('shiftDateText（N242）', () {
+    test('年・月・日・曜日が出る', () {
+      expect(shiftDateText(DateTime(2026, 12, 5)), '2026/12/5（土）');
+    });
+
+    test('月と日を 0 で埋めない', () {
+      expect(shiftDateText(DateTime(2027, 1, 3)), '2027/1/3（日）');
+    });
+
+    test('曜日の両端（月・日）', () {
+      expect(shiftDateText(DateTime(2026, 11, 9)), '2026/11/9（月）');
+      expect(shiftDateText(DateTime(2026, 11, 15)), '2026/11/15（日）');
+    });
+
+    test('年をまたぐ日', () {
+      expect(shiftDateText(DateTime(2025, 12, 31)), '2025/12/31（水）');
+    });
+
+    test('時刻は見ない', () {
+      expect(shiftDateText(DateTime(2026, 12, 5, 23, 59)), '2026/12/5（土）');
     });
   });
 }
