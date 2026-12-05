@@ -264,6 +264,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
   Map<DateTime, double>? _baseVacations;
   // N140 3/4：有休の読み込みで見つかった衝突の日（次の loadShifts の知らせにまとめる）
   final Set<DateTime> _vacationConflictDates = {};
+  bool _showPastDays = false;  // N244：登録中の一覧で過去の日を開いているか（覚えない。毎回たたんだ状態で始める）
 
   /// N140 2/4：画面が変わるたびに、未確定の件数をバッジへ伝える（_shiftMap を変える場所を 1 か所ずつ直さなくて済むように）
   @override
@@ -887,7 +888,15 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
       pendingDays: draftDayCount(draft, vacationDraft),
     );  // N140 2/4・3/4
     // N140 3/4：有休・半休だけが変わった日の行（シフトの行がない日も、ある日も、シフトが未確定でない日は出す）
-    final vacationOnlyLines = vacationDraftLines(vacationDraft, exclude: draft.entries.keys.toSet());
+    // N244：シフトの行も有休・半休の行も、過去の日とそれ以外に分ける（表示だけ。_shiftMap は変えない）
+    final now = DateTime.now();
+    final shiftRows = splitPastDays(entriesByDate(_shiftMap), (entry) => entry.key, now);  // N216：古い順
+    final vacationOnlyDates = splitPastDays(vacationOnlyDraftDates(draft, vacationDraft), (date) => date, now);
+    final pastCounts = pastDaysCounts(
+      pastShiftDates: [for (final entry in shiftRows.past) entry.key],
+      pastVacationOnlyDates: vacationOnlyDates.past,
+      draft: draft,
+    );
     // N51 F（L2）：文字の倍率。Android 14 以降は大きい字ほど倍率が小さいので、マスの日付（13px）と曜日（14px）の大きさで測る
     final textScaler = MediaQuery.textScalerOf(context);
     return Column(
@@ -1212,57 +1221,100 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
               children: [
                 Text(shiftListHeader(_shiftMap.length, draft, vacationDraft), style: AppTextStyles.bodyTextStyle.copyWith(fontWeight: FontWeight.w600, fontSize: 12)),
                 const SizedBox(height: 6.0),
-                ...entriesByDate(_shiftMap).map((entry) {  // N216：古い順
-                  final patternColor = entry.value.pattern?.color ?? Colors.grey;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // N242：大きい文字でも × を押し出さないよう、日付とパターン名の側を折り返す
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 16,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  color: patternColor,
-                                  border: Border.all(color: patternColor.withOpacity(0.5), width: 1),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              const SizedBox(width: 8.0),
-                              Expanded(
-                                child: Text(
-                                  '${shiftDateText(entry.key)}: ${entry.value.pattern?.patternName ?? ''}'  // N242：年と曜日も出す
-                                  '${draft.entries.containsKey(entry.key) ? ' 📝未確定' : ''}',
-                                  style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () => _deleteShiftEntry(entry.key),
-                          child: Icon(Icons.close, size: 16, color: AppColors.warningRed),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-                // N140 3/4：有休・半休だけが未確定の日（× は出さない。取り消しは「未確定を破棄」か長押し）
-                ...vacationOnlyLines.map((line) => Padding(
-                      padding: const EdgeInsets.only(top: 4.0, left: 24.0),
-                      child: Text(
-                        '$line 📝未確定',
-                        style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
-                      ),
-                    )),
+                // N244：過去の日は 1 行にたたむ（0 件なら出さない）。開くと過去のシフト → 過去の有休・半休の順（F2）
+                if (pastCounts.count > 0) _buildPastDaysToggle(pastCounts.count, pastCounts.pending),
+                if (_showPastDays) ...[
+                  ...shiftRows.past.map((entry) => _buildShiftListRow(entry, draft)),
+                  ...vacationOnlyDates.past.map((date) => _buildVacationOnlyLine(date, vacationDraft)),
+                ],
+                ...shiftRows.current.map((entry) => _buildShiftListRow(entry, draft)),
+                ...vacationOnlyDates.current.map((date) => _buildVacationOnlyLine(date, vacationDraft)),
               ],
             ),
           ),
       ],
+    );
+  }
+
+  /// N244：登録中の一覧のシフトの 1 行（× で消せる。過去の日も今日以降も同じ形）
+  Widget _buildShiftListRow(MapEntry<DateTime, ShiftData> entry, ShiftDraft draft) {
+    final patternColor = entry.value.pattern?.color ?? Colors.grey;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // N242：大きい文字でも × を押し出さないよう、日付とパターン名の側を折り返す
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: patternColor,
+                    border: Border.all(color: patternColor.withOpacity(0.5), width: 1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 8.0),
+                Expanded(
+                  child: Text(
+                    '${shiftDateText(entry.key)}: ${entry.value.pattern?.patternName ?? ''}'  // N242：年と曜日も出す
+                    '${draft.entries.containsKey(entry.key) ? ' 📝未確定' : ''}',
+                    style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          GestureDetector(
+            onTap: () => _deleteShiftEntry(entry.key),
+            child: Icon(Icons.close, size: 16, color: AppColors.warningRed),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// N140 3/4：有休・半休だけが未確定の日の 1 行（× は出さない。取り消しは「未確定を破棄」か長押し）
+  /// N244：日付で受け取り、過去の日とそれ以外に分けて出せるようにした
+  Widget _buildVacationOnlyLine(DateTime date, VacationDraft vacationDraft) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4.0, left: 24.0),
+      child: Text(
+        '${vacationDraftLine(date, vacationDraft.entries[date]!)} 📝未確定',
+        style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),
+      ),
+    );
+  }
+
+  /// N244：過去の日をたたむ・開く行（押せる高さ 48dp 以上。大きい文字では折り返す）
+  /// 灰色の Container の上なので、波紋が隠れる InkWell ではなく GestureDetector にする（× と同じ）
+  Widget _buildPastDaysToggle(int count, int pending) {
+    return Semantics(
+      button: true,  // TalkBack でボタンと伝わるように
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _showPastDays = !_showPastDays),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  pastDaysToggleLabel(count: count, pending: pending, expanded: _showPastDays),
+                  style: AppTextStyles.bodyTextStyle.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryGradientStart,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1811,6 +1863,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
       _rangeEndDate = null;
       _rangeWeekdays = everyWeekday;  // N219
       _selectedInputMethod = 0;
+      _showPastDays = false;  // N244：確定して戻ったときもたたみ直す
       final now = DateTime.now();
       _focusedDay = DateTime(now.year, now.month, 1);
       _selectedDay = now;
