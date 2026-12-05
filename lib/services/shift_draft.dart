@@ -285,7 +285,7 @@ String vacationDraftLine(DateTime date, VacationDraftEntry entry) {
   } else {
     action = '${_vacationLabel(days)}にする（${baseDays == 0.5 ? '半休' : '有休'}から）';
   }
-  return '${date.month}/${date.day} $action';
+  return '${shiftDateText(date)} $action';  // N242：年と曜日も出す
 }
 
 /// 有休・半休の未確定の行（日付順）。exclude の日は出さない
@@ -298,6 +298,13 @@ List<String> vacationDraftLines(VacationDraft draft, {Set<DateTime> exclude = co
 /// - 元の Map は入れた順のまま変えない（カレンダーの検索にも使うため、表示のときだけ並べる）
 List<MapEntry<DateTime, T>> entriesByDate<T>(Map<DateTime, T> map) =>
     map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+
+const List<String> _shiftWeekdays = ['月', '火', '水', '木', '金', '土', '日'];
+
+/// N242：シフト登録の一覧・確定の画面の日付（例：2026/12/5（土））
+/// edit_sleep_record_screen.dart の yyyy/M/d（曜）と同じ形。時刻は見ない
+String shiftDateText(DateTime date) =>
+    '${date.year}/${date.month}/${date.day}（${_shiftWeekdays[date.weekday - 1]}）';
 
 /// 詳細確認の有休・半休の見出し
 String vacationDraftHeader(int days) => '📝 有休・半休の未確定 $days日';
