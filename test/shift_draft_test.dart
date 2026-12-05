@@ -890,4 +890,133 @@ void main() {
       expect(shiftDateText(DateTime(2026, 12, 5, 23, 59)), '2026/12/5（土）');
     });
   });
+
+  group('isPastShiftDay（N244）', () {
+    test('4:59 までは昨日を過去にしない（一昨日は過去）', () {
+      final now = DateTime(2026, 12, 6, 4, 59);
+      expect(isPastShiftDay(DateTime(2026, 12, 5), now), isFalse);
+      expect(isPastShiftDay(DateTime(2026, 12, 4), now), isTrue);
+    });
+
+    test('5:00 からは昨日を過去にする（今日は過去にしない）', () {
+      final now = DateTime(2026, 12, 6, 5, 0);
+      expect(isPastShiftDay(DateTime(2026, 12, 5), now), isTrue);
+      expect(isPastShiftDay(DateTime(2026, 12, 6), now), isFalse);
+    });
+
+    test('今日と未来の日は過去にしない', () {
+      final now = DateTime(2026, 12, 6, 12, 0);
+      expect(isPastShiftDay(DateTime(2026, 12, 6), now), isFalse);
+      expect(isPastShiftDay(DateTime(2026, 12, 7), now), isFalse);
+    });
+
+    test('日付についている時刻は見ない', () {
+      expect(isPastShiftDay(DateTime(2026, 12, 5, 23, 0), DateTime(2026, 12, 6, 5, 0)), isTrue);
+    });
+
+    test('年をまたぐ', () {
+      expect(isPastShiftDay(DateTime(2026, 12, 31), DateTime(2027, 1, 1, 5, 0)), isTrue);
+      expect(isPastShiftDay(DateTime(2026, 12, 31), DateTime(2027, 1, 1, 4, 59)), isFalse);
+    });
+  });
+
+  group('splitPastDays（N244）', () {
+    final now = DateTime(2026, 12, 6, 12, 0);
+
+    test('過去とそれ以外に分け、元の順を保つ', () {
+      final result = splitPastDays(
+        [DateTime(2026, 12, 7), DateTime(2026, 12, 3), DateTime(2026, 12, 6), DateTime(2026, 12, 1)],
+        (date) => date,
+        now,
+      );
+      expect(result.past, [DateTime(2026, 12, 3), DateTime(2026, 12, 1)]);
+      expect(result.current, [DateTime(2026, 12, 7), DateTime(2026, 12, 6)]);
+    });
+
+    test('空なら両方とも空', () {
+      final result = splitPastDays(<DateTime>[], (date) => date, now);
+      expect(result.past, isEmpty);
+      expect(result.current, isEmpty);
+    });
+
+    test('全部過去・全部今日以降', () {
+      final allPast = splitPastDays([DateTime(2026, 12, 1), DateTime(2026, 12, 2)], (date) => date, now);
+      expect(allPast.past.length, 2);
+      expect(allPast.current, isEmpty);
+      final allCurrent = splitPastDays([DateTime(2026, 12, 6), DateTime(2026, 12, 8)], (date) => date, now);
+      expect(allCurrent.past, isEmpty);
+      expect(allCurrent.current.length, 2);
+    });
+
+    test('MapEntry でも日付の取り出し方を渡して分けられる', () {
+      final map = {DateTime(2026, 12, 8): 'a', DateTime(2026, 12, 2): 'b'};
+      final result = splitPastDays(entriesByDate(map), (entry) => entry.key, now);
+      expect(result.past.map((e) => e.value).toList(), ['b']);
+      expect(result.current.map((e) => e.value).toList(), ['a']);
+    });
+  });
+
+  group('vacationOnlyDraftDates（N244）', () {
+    test('シフトの未確定がある日は外し、古い順に並ぶ', () {
+      final shift = computeShiftDraft(base: {}, current: {dayB: early});
+      final vacation = computeVacationDraft(base: {}, current: {dayC: 1.0, dayA: 0.5, dayB: 1.0});
+      expect(vacationOnlyDraftDates(shift, vacation), [dayA, dayC]);
+    });
+
+    test('vacationDraftLines(exclude:) と同じ日になる', () {
+      final shift = computeShiftDraft(base: {}, current: {dayB: early});
+      final vacation = computeVacationDraft(base: {dayC: 1.0}, current: {dayA: 0.5, dayB: 1.0});
+      expect(
+        [for (final date in vacationOnlyDraftDates(shift, vacation)) vacationDraftLine(date, vacation.entries[date]!)],
+        vacationDraftLines(vacation, exclude: shift.entries.keys.toSet()),
+      );
+    });
+  });
+
+  group('pastDaysCounts（N244）', () {
+    test('未確定のない過去のシフトの行だけ', () {
+      final counts = pastDaysCounts(
+        pastShiftDates: [dayA, dayB, dayC],
+        pastVacationOnlyDates: const [],
+        draft: const ShiftDraft(),
+      );
+      expect(counts, (count: 3, pending: 0));
+    });
+
+    test('シフトの行は差分にある日だけ未確定に数える', () {
+      final draft = computeShiftDraft(base: {dayA: early, dayB: early}, current: {dayA: late, dayB: early});
+      final counts = pastDaysCounts(pastShiftDates: [dayA, dayB], pastVacationOnlyDates: const [], draft: draft);
+      expect(counts, (count: 2, pending: 1));
+    });
+
+    test('有休・半休だけの行は件数にも未確定にも入る（同じ日にシフトの行があっても行で数える）', () {
+      final counts = pastDaysCounts(
+        pastShiftDates: [dayA],
+        pastVacationOnlyDates: [dayA, dayB],
+        draft: const ShiftDraft(),
+      );
+      expect(counts, (count: 3, pending: 2));
+    });
+
+    test('削除の差分（行のない日）は数えない', () {
+      final draft = computeShiftDraft(base: {dayA: early, dayB: early}, current: {dayB: early});
+      final counts = pastDaysCounts(pastShiftDates: [dayB], pastVacationOnlyDates: const [], draft: draft);
+      expect(counts, (count: 1, pending: 0));
+    });
+  });
+
+  group('pastDaysToggleLabel（N244）', () {
+    test('たたんでいて未確定がない', () {
+      expect(pastDaysToggleLabel(count: 5, pending: 0, expanded: false), '過去の日 5件 ›');
+    });
+
+    test('たたんでいて未確定がある', () {
+      expect(pastDaysToggleLabel(count: 5, pending: 1, expanded: false), '過去の日 5件（📝未確定 1）›');
+    });
+
+    test('開いているとき', () {
+      expect(pastDaysToggleLabel(count: 5, pending: 0, expanded: true), '過去の日 5件をたたむ');
+      expect(pastDaysToggleLabel(count: 5, pending: 1, expanded: true), '過去の日 5件（📝未確定 1）をたたむ');
+    });
+  });
 }

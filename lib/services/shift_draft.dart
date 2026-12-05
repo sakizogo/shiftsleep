@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
+import 'package:shiftsleep/services/sleep_plan.dart' show planDayOf;  // N244：過去の日の区切り（5:00）
 
 /// 1 日分の未確定の変更
 class ShiftDraftEntry {
@@ -305,6 +306,55 @@ const List<String> _shiftWeekdays = ['月', '火', '水', '木', '金', '土', '
 /// edit_sleep_record_screen.dart の yyyy/M/d（曜）と同じ形。時刻は見ない
 String shiftDateText(DateTime date) =>
     '${date.year}/${date.month}/${date.day}（${_shiftWeekdays[date.weekday - 1]}）';
+
+// ========== N244・N245：過去の日をたたむ（表示だけ。_shiftMap・shiftDataMap からは外さない） ==========
+
+/// その日が過去の日か（5:00 区切り。planDayOf(now) より前の日）。時刻は見ない
+bool isPastShiftDay(DateTime date, DateTime now) =>
+    DateTime(date.year, date.month, date.day).isBefore(planDayOf(now));
+
+/// 過去の日とそれ以外に分ける（元の順を保つ）
+({List<T> past, List<T> current}) splitPastDays<T>(
+  Iterable<T> items,
+  DateTime Function(T item) dateOf,
+  DateTime now,
+) {
+  final past = <T>[];
+  final current = <T>[];
+  for (final item in items) {
+    (isPastShiftDay(dateOf(item), now) ? past : current).add(item);
+  }
+  return (past: past, current: current);
+}
+
+/// 有休・半休だけが未確定の日（シフトの未確定がない日。古い順）
+/// vacationDraftLines(exclude: シフトの未確定の日) と同じ日を、日付のまま返す
+List<DateTime> vacationOnlyDraftDates(ShiftDraft draft, VacationDraft vacation) =>
+    vacation.entries.keys.where((date) => !draft.entries.containsKey(date)).toList()..sort();
+
+/// 過去の日の行の数と、そのうち未確定の行の数（F3：日ではなく行で数える）
+/// - シフトの行は、差分にある日だけ未確定に数える（削除の差分は行がないので数えない）
+/// - 有休・半休だけの行は、いつも未確定に数える（D7）
+({int count, int pending}) pastDaysCounts({
+  required List<DateTime> pastShiftDates,
+  required List<DateTime> pastVacationOnlyDates,
+  required ShiftDraft draft,
+}) {
+  final pendingShifts = pastShiftDates.where((date) => draft.entries.containsKey(date)).length;
+  return (
+    count: pastShiftDates.length + pastVacationOnlyDates.length,
+    pending: pendingShifts + pastVacationOnlyDates.length,
+  );
+}
+
+/// たたむ行の文言（D5・F1）
+/// - たたんでいるとき：過去の日 5件 ›／過去の日 5件（📝未確定 1）›
+/// - 開いているとき：過去の日 5件をたたむ／過去の日 5件（📝未確定 1）をたたむ
+String pastDaysToggleLabel({required int count, required int pending, required bool expanded}) {
+  final base = '過去の日 $count件${pending > 0 ? '（📝未確定 $pending）' : ''}';
+  if (expanded) return '$baseをたたむ';
+  return pending > 0 ? '$base›' : '$base ›';  // 「）›」は空けない、「件 ›」は空ける（D5 の文言どおり）
+}
 
 /// 詳細確認の有休・半休の見出し
 String vacationDraftHeader(int days) => '📝 有休・半休の未確定 $days日';
