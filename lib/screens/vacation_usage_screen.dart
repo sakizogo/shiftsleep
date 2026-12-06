@@ -645,7 +645,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                         '💡 過去の有給使用も登録できます（けが・病欠など）',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey,
+                          color: AppColors.textSecondary,  // N241
                           fontStyle: FontStyle.italic,
                         ),
                       ),
@@ -807,7 +807,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                     '有給使用記録がありません',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.grey[600],
+                      color: AppColors.textSecondary,  // N241
                     ),
                   ),
                 ],
@@ -880,7 +880,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                               : '${vacationDaysText(usage.daysUsed)}使用',
                           style: const TextStyle(
                             fontSize: 14,
-                            color: Colors.grey,
+                            color: AppColors.textSecondary,  // N241
                           ),
                         ),
                         if (usage.reason != null &&
@@ -889,7 +889,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                             usage.reason!,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Colors.grey,
+                              color: AppColors.textSecondary,  // N241
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

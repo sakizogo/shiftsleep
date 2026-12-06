@@ -1144,7 +1144,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
           'パターン選択後、日付をタップ',
           style: AppTextStyles.bodyTextStyle.copyWith(
             fontSize: 13,
-            color: AppColors.textMuted,
+            color: AppColors.textSecondary,  // N241
           ),
         ),
         const SizedBox(height: AppDimensions.paddingMedium),
@@ -1439,7 +1439,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('開始日と終了日を指定', style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 13, color: AppColors.textMuted)),
+        Text('開始日と終了日を指定', style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 13, color: AppColors.textSecondary)),  // N241
         const SizedBox(height: AppDimensions.paddingMedium),
         Row(
           children: [
@@ -1589,7 +1589,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(date != null ? '${date.month}/${date.day}' : 'タップして選択', style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 14, color: date != null ? AppColors.textPrimary : AppColors.textMuted)),
+                Text(date != null ? '${date.month}/${date.day}' : 'タップして選択', style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 14, color: date != null ? AppColors.textPrimary : AppColors.textSecondary)),  // N241
                 Icon(Icons.calendar_today, size: 18, color: AppColors.primaryGradientStart),
               ],
             ),

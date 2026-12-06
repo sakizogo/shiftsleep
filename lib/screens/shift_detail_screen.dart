@@ -132,7 +132,7 @@ class _ShiftDetailScreenState extends State<ShiftDetailScreen> {
                           '設定済みシフト',
                           style: AppTextStyles.bodyTextStyle.copyWith(
                             fontSize: 12,
-                            color: AppColors.textMuted,
+                            color: AppColors.textSecondary,  // N241
                           ),
                         ),
                         const SizedBox(height: 4.0),
@@ -237,7 +237,7 @@ const SizedBox(height: AppDimensions.paddingLarge),
                     child: Text(
                       'シフトが設定されていません',
                       style: AppTextStyles.bodyTextStyle.copyWith(
-                        color: AppColors.textMuted,
+                        color: AppColors.textSecondary,  // N241
                       ),
                     ),
                   ),
@@ -448,7 +448,7 @@ const SizedBox(height: AppDimensions.paddingLarge),
                 '${pattern!.startTime!.hour.toString().padLeft(2, '0')}:${pattern!.startTime!.minute.toString().padLeft(2, '0')} ～ ${pattern!.endTime!.hour.toString().padLeft(2, '0')}:${pattern!.endTime!.minute.toString().padLeft(2, '0')}',
                 style: AppTextStyles.bodyTextStyle.copyWith(
                   fontSize: 12,
-                  color: AppColors.textMuted,
+                  color: AppColors.textSecondary,  // N241
                   fontWeight: FontWeight.w500,
                 ),
               ),

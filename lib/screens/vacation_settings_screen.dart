@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N241
 import 'package:shiftsleep/models/vacation_model.dart';
 import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3b
@@ -636,7 +637,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('入社日',
-                                  style: TextStyle(color: Colors.grey)),
+                                  style: TextStyle(color: AppColors.textSecondary)),  // N241
                               Text(
                                 DateFormat('yyyy年M月d日')
                                     .format(_settings!.hiredDate),
@@ -651,7 +652,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('勤続年数',
-                                  style: TextStyle(color: Colors.grey)),
+                                  style: TextStyle(color: AppColors.textSecondary)),  // N241
                               Text(
                                 '$yearsWorked年',
                                 style: const TextStyle(
@@ -671,7 +672,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('今年の付与日数',
-                                  style: TextStyle(color: Colors.grey)),
+                                  style: TextStyle(color: AppColors.textSecondary)),  // N241
                               Text(
                                 '${_settings!.annualDays}日',
                                 style: const TextStyle(
@@ -686,7 +687,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('自動計算結果',
-                                  style: TextStyle(color: Colors.grey)),
+                                  style: TextStyle(color: AppColors.textSecondary)),  // N241
                               Text(
                                 '$autoCalculatedDays日',
                                 style: const TextStyle(
@@ -760,7 +761,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                         '${nextAccrual.days}日付与予定',
                         style: const TextStyle(
                           fontSize: 12,
-                          color: Colors.grey,
+                          color: AppColors.textSecondary,  // N241
                         ),
                       ),
                     ],
@@ -823,7 +824,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                       '入社日',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: AppColors.textSecondary,  // N241
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -874,7 +875,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                       '${_carriedOverBaseDate != null ? '\nいまの持ち越しは ${DateFormat('yyyy/M/d').format(_carriedOverBaseDate!)} 時点の日数です。' : ''}',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: AppColors.textSecondary,  // N241
                       ),
                     ),
                     // ===============================================================================
@@ -886,7 +887,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                       '初回付与日',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: AppColors.textSecondary,  // N241
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -940,7 +941,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                       '※ 入社6ヶ月後の初回付与日を選択してください。\n以降は毎年同月同日に1年ごとに付与されます。',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: AppColors.textSecondary,  // N241
                       ),
                     ),
                     // ===============================================================================

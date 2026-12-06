@@ -245,7 +245,7 @@ class _SleepPlanSettingsSectionState extends State<SleepPlanSettingsSection> {
       children: [
         Text(
           sleepPlanSettingsNote,
-          style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textMuted),
+          style: AppTextStyles.bodyTextStyle.copyWith(fontSize: 11, color: AppColors.textSecondary),  // N241
         ),
         const SizedBox(height: AppDimensions.paddingMedium),
         _itemTitle('通勤（片道）'),

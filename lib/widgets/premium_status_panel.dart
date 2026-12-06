@@ -28,6 +28,9 @@ const premiumStatusSectionTitle = '💳 プレミアム版ステータス';
 const premiumPlanFreeLabel = '無料版';
 const premiumPlanPremiumLabel = 'プレミアム版 ✨';
 
+/// N241：「無料版」バッジの地の色（白い文字と約 5.7:1。textMuted #999999 では 2.8:1）
+const Color premiumFreeBadgeColor = AppColors.textSecondary;
+
 /// 無料のときに出す、プレミアム版でできること
 const premiumBenefitsIntro = 'プレミアム版でできることは：';
 const premiumBenefits = ['📊 改善アドバイスをすべて表示', '💡 アドバイスごとの実行ヒント', '🛏️ 睡眠の目安の理由・仮眠・3日分の目安'];
@@ -135,7 +138,7 @@ class PremiumStatusPanel extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: isPremium
                               ? Colors.green
-                              : AppColors.textMuted,
+                              : premiumFreeBadgeColor,  // N241
                           borderRadius: BorderRadius.circular(12.0),
                         ),
                         child: Text(
@@ -163,7 +166,7 @@ class PremiumStatusPanel extends StatelessWidget {
                   premiumBenefitsIntro,
                   style: AppTextStyles.bodyTextStyle.copyWith(
                     fontSize: 12,
-                    color: AppColors.textMuted,
+                    color: AppColors.textSecondary,  // N241
                   ),
                 ),
                 const SizedBox(height: 8.0),
