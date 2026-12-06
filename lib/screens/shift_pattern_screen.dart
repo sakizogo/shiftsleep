@@ -128,7 +128,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                 '例：日勤、夜勤、準夜勤など（出勤パターンのみ登録）',
                 style: AppTextStyles.bodyTextStyle.copyWith(
                   fontSize: 13,
-                  color: AppColors.textMuted,
+                  color: AppColors.textSecondary,  // N241
                 ),
               ),
               const SizedBox(height: AppDimensions.paddingLarge),
@@ -197,7 +197,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                       decoration: InputDecoration(
                         hintText: '例：日勤、夜勤、準夜勤',
                         hintStyle: AppTextStyles.bodyTextStyle.copyWith(
-                          color: AppColors.textMuted,
+                          color: AppColors.textSecondary,  // N241
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(
@@ -229,7 +229,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                           vertical: AppDimensions.paddingSmall,
                         ),
                       ),
-                      style: AppTextStyles.bodyTextStyle,
+                      style: AppTextStyles.bodyTextStyle.copyWith(color: AppColors.textPrimary),  // N241：ヒント（textSecondary）と見分ける
                     ),
                     const SizedBox(height: AppDimensions.paddingMedium),
 
@@ -286,7 +286,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                         nextDayRegistrationHint,
                         style: AppTextStyles.bodyTextStyle.copyWith(
                           fontSize: 12,
-                          color: AppColors.textMuted,
+                          color: AppColors.textSecondary,  // N241
                         ),
                       ),
                     ],
@@ -579,7 +579,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                   '${startsOnNextDay(pattern.startTime!) ? nextDayRegistrationLabel : ''}',
                   style: AppTextStyles.bodyTextStyle.copyWith(
                     fontSize: 12,
-                    color: AppColors.textMuted,
+                    color: AppColors.textSecondary,  // N241
                   ),
                 )
               ],

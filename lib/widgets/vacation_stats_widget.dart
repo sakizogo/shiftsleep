@@ -306,7 +306,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                     '(内訳: 有効な付与 ${_balance!.totalGranted.toStringAsFixed(1)}日'
                     '${_carriedOverPart(_balance!) > 0 ? '〈うち持ち越し ${_carriedOverPart(_balance!).toStringAsFixed(1)}日〉' : ''}'
                     ' − 使用 ${_balance!.totalUsed.toStringAsFixed(1)}日)',
-                    style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 10, color: AppColors.textSecondary),  // N241
                   ),
                 ],
                 // N118 3/4 3d：読み込めなかったときの 1 行と［再読み込み］（D5：カードの中）
