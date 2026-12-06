@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N250
 import 'package:shiftsleep/constants/text_styles.dart';  // N189：noteStyle
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/services/sleep_plan.dart';
@@ -519,7 +520,7 @@ class _SleepPlanCardState extends State<SleepPlanCard> with WidgetsBindingObserv
             children: [
               Row(
                 children: [
-                  Icon(Icons.lock, size: 18, color: Colors.grey),
+                  Icon(Icons.lock, size: 18, color: AppColors.iconSecondary),  // N250
                   SizedBox(width: 6),
                   Text(sleepPlanPremiumLabel, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 ],

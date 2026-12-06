@@ -29,4 +29,32 @@ void main() {
       expect(homeNavSelectedLabelStyle.fontSize, isNull);
     });
   });
+
+  group('押せるアイコンの色（N250 2/3）', () {
+    const icon = AppColors.iconSecondary;
+
+    test('白の背景と 3:1 以上', () {
+      expect(contrast(icon, Colors.white), greaterThanOrEqualTo(3.0));
+    });
+
+    test('#F0F0F0（cardBgGray）と 3:1 以上', () {
+      expect(contrast(icon, AppColors.cardBgGray), greaterThanOrEqualTo(3.0));
+    });
+
+    test('#FAFAFA（backgroundLight）と 3:1 以上', () {
+      expect(contrast(icon, AppColors.backgroundLight), greaterThanOrEqualTo(3.0));
+    });
+
+    test('ダイアログの地 #ECE6F0（M3 の既定）と 3:1 以上', () {
+      expect(contrast(icon, const Color(0xFFECE6F0)), greaterThanOrEqualTo(3.0));
+    });
+
+    test('文字の textSecondary より薄い', () {
+      expect(icon.computeLuminance(), greaterThan(AppColors.textSecondary.computeLuminance()));
+    });
+
+    test('textMuted ではない', () {
+      expect(icon, isNot(AppColors.textMuted));
+    });
+  });
 }
