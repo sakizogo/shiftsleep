@@ -67,7 +67,25 @@ void main() {
     test('W2. 持ち越しの対象がなくなる → ⚠️ と持ち越しの日数', () {
       expect(
         accrualSyncWarningLines(impact: impact(carryOverTargetLost: true), firstAccrualDate: first, carriedOverDays: 5),
-        ['⚠️ 持ち越し 5 日の対象の付与がなくなり、残りに数えられなくなります'],
+        ['⚠️ 持ち越し 5.0日の対象の付与がなくなり、残りに数えられなくなります'],
+      );
+    });
+
+    test('W2b. 持ち越しが 1 日 → 「持ち越し 1.0日」（N248：小数 1 桁、数字と「日」の間に空白なし）', () {
+      expect(
+        accrualSyncWarningLines(impact: impact(carryOverTargetLost: true), firstAccrualDate: first, carriedOverDays: 1),
+        ['⚠️ 持ち越し 1.0日の対象の付与がなくなり、残りに数えられなくなります'],
+      );
+      expect(
+        accrualSyncWarningLines(
+          impact: impact(
+            carryOverExpiryBefore: DateTime(2027, 9, 30, 23, 59, 59, 999),
+            carryOverExpiryAfter: DateTime(2026, 11, 19, 23, 59, 59, 999),
+          ),
+          firstAccrualDate: first,
+          carriedOverDays: 1,
+        ),
+        ['⚠️ 持ち越し 1.0日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
       );
     });
 
@@ -164,7 +182,7 @@ void main() {
           firstAccrualDate: first,
           carriedOverDays: 5,
         ),
-        ['⚠️ 持ち越し 5 日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
+        ['⚠️ 持ち越し 5.0日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
       );
     });
 
@@ -221,7 +239,7 @@ void main() {
           firstAccrualDate: first,
           carriedOverDays: 5,
         ),
-        ['⚠️ 持ち越し 5 日の対象の付与がなくなり、残りに数えられなくなります'],
+        ['⚠️ 持ち越し 5.0日の対象の付与がなくなり、残りに数えられなくなります'],
       );
     });
 
@@ -251,7 +269,7 @@ void main() {
           carriedOverDays: 5,
         ),
         [
-          '⚠️ 持ち越し 5 日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください',
+          '⚠️ 持ち越し 5.0日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください',
           '⚠️ 2025年10月2日より前の有休 1 件（1.0日）が、どの付与にも入らなくなります',
         ],
       );
