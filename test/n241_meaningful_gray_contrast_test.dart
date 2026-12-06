@@ -23,7 +23,7 @@ void main() {
     });
 
     test('選ばれているラベルの色とは違う', () {
-      expect(homeNavUnselectedColor, isNot(AppColors.primaryGradientStart));
+      expect(homeNavUnselectedColor, isNot(homeNavSelectedColor));  // N250
     });
   });
 

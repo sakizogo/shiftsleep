@@ -488,7 +488,7 @@ class _PremiumPurchaseScreenState extends State<PremiumPurchaseScreen> {
                 children: [
                   Icon(
                     selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                    color: selected ? premiumSelectedColor : AppColors.textMuted,
+                    color: selected ? premiumSelectedColor : AppColors.iconSecondary,  // N250
                   ),
                   const SizedBox(width: 12),
                   Expanded(

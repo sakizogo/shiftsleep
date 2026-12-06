@@ -355,7 +355,7 @@ class _AdviceCard extends StatelessWidget {
                       const Icon(
                         Icons.lock,
                         size: 20,
-                        color: Colors.grey,
+                        color: AppColors.iconSecondary,  // N250
                       ),
 
                     // タップアイコン
@@ -363,7 +363,7 @@ class _AdviceCard extends StatelessWidget {
                       const Icon(
                         Icons.arrow_forward_ios,
                         size: 16,
-                        color: Colors.grey,
+                        color: AppColors.iconSecondary,  // N250
                       ),
                   ],
                 ),

@@ -576,7 +576,7 @@ class _EditSleepRecordScreenState extends State<EditSleepRecordScreen> {
                 Icon(
                   Icons.edit_calendar,
                   size: 20,
-                  color: AppColors.textMuted,
+                  color: AppColors.iconSecondary,  // N250
                 ),
               ],
             ),

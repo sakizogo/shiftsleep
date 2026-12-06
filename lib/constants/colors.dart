@@ -24,6 +24,9 @@ class AppColors {
   static const Color textPrimary = Color(0xFF212121);
   static const Color textSecondary = Color(0xFF666666);
   static const Color textMuted = Color(0xFF999999);
+  /// N250：押せるアイコン・状態を表すアイコンの色（部品の見分けの目安 3:1）
+  /// - 白 3.95・#F0F0F0 3.47・#FAFAFA 3.78・ダイアログ #ECE6F0 3.22。文字（textSecondary）より一段薄い
+  static const Color iconSecondary = Color(0xFF808080);
 
   // Accent
   static const Color starYellow = Color(0xFFFDB022);

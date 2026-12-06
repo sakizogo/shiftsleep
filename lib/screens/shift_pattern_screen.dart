@@ -273,7 +273,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                             ),
                             Icon(
                               Icons.access_time,
-                              color: AppColors.textMuted,
+                              color: AppColors.iconSecondary,  // N250
                             ),
                           ],
                         ),
@@ -328,7 +328,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
                             ),
                             Icon(
                               Icons.access_time,
-                              color: AppColors.textMuted,
+                              color: AppColors.iconSecondary,  // N250
                             ),
                           ],
                         ),
@@ -589,7 +589,7 @@ class _ShiftPatternScreenState extends State<ShiftPatternScreen> {
           IconButton(
             icon: Icon(
               Icons.close,
-              color: AppColors.textMuted,
+              color: AppColors.iconSecondary,  // N250
               size: 20,
             ),
             onPressed: () => _deletePattern(pattern),
