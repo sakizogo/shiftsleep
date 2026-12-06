@@ -138,6 +138,9 @@ const Color homeNavSelectedColor = Color(0xFF6D28D9);
 /// - fontSize は持たせない（BottomNavigationBar の selectedFontSize 14 をそのまま使う）
 const TextStyle homeNavSelectedLabelStyle = TextStyle(fontWeight: FontWeight.w700);
 
+/// N250：ホームの「現在時刻」の帯の地（黒 20%）。グラデーションの上で白い文字が 4.5:1 以上になる（5.4〜6.1:1）
+const Color homeCurrentTimeLabelBgColor = Color(0x33000000);
+
 /// N213：見出しのアイコン（色だけに頼らず形でも区別する）
 IconData bodyClockIcon(BodyClockLevel level) {
   switch (level) {
@@ -1022,13 +1025,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(height: AppDimensions.paddingSmall),
-                    Text(
-                      '現在時刻',
-                      style: AppTextStyles.bodyTextStyle.copyWith(
-                        color: Colors.white70,
-                        fontSize: 12,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: homeCurrentTimeLabelBgColor,
+                        borderRadius: BorderRadius.circular(9),
                       ),
-                    ),
+                      child: Text(
+                        '現在時刻',
+                        style: AppTextStyles.bodyTextStyle.copyWith(
+                          color: Colors.white,  // N250：white70（2.6〜2.9:1）から白に
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),  // N250
                     const SizedBox(height: AppDimensions.paddingLarge),
                     SleepButton(
                       onPressed: null,  // または () {} で何もしない

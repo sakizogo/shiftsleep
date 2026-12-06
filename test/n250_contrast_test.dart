@@ -57,4 +57,22 @@ void main() {
       expect(icon, isNot(AppColors.textMuted));
     });
   });
+
+  group('ホームの「現在時刻」（N250 3/3）', () {
+    // 実際の画面と同じく、グラデーションの上に帯の色を重ねる
+    Color onGradient(Color gradient) => Color.alphaBlend(homeCurrentTimeLabelBgColor, gradient);
+
+    test('左上の端（primaryGradientStart）で白と 4.5:1 以上', () {
+      expect(contrast(Colors.white, onGradient(AppColors.primaryGradientStart)), greaterThanOrEqualTo(4.5));
+    });
+
+    test('真ん中で白と 4.5:1 以上', () {
+      final middle = Color.lerp(AppColors.primaryGradientStart, AppColors.primaryGradientEnd, 0.5)!;
+      expect(contrast(Colors.white, onGradient(middle)), greaterThanOrEqualTo(4.5));
+    });
+
+    test('右下の端（primaryGradientEnd）で白と 4.5:1 以上', () {
+      expect(contrast(Colors.white, onGradient(AppColors.primaryGradientEnd)), greaterThanOrEqualTo(4.5));
+    });
+  });
 }
