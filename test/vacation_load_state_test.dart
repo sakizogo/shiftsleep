@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shiftsleep/models/vacation_model.dart';
+import 'package:shiftsleep/repositories/vacation_repository.dart';  // N246
 import 'package:shiftsleep/services/vacation_allocation.dart';
 import 'package:shiftsleep/services/vacation_load_state.dart';
 
@@ -181,6 +182,25 @@ void main() {
     expect(vacationUsageLoadFailedTitle, startsWith('❌'));
     expect(vacationUsageLoadFailedBody, contains('追加'));
     expect(vacationUsageLoadFailedBody, contains('再読み込み'));
+  });
+
+  // N246：有給使用画面の統計カードの 3 つの文字
+  group('vacationUsageStatsTexts', () {
+    test('付与が 1 件もない（summary が null）ときは 3 つとも「0.0日」', () {
+      final texts = vacationUsageStatsTexts(summary: null, remainingDays: 0.0);
+      expect(texts.granted, '0.0日');
+      expect(texts.used, '0.0日');
+      expect(texts.remaining, '0.0日');
+    });
+    test('付与あり・使用 0 のときは使用も「0.0日」', () {
+      final texts = vacationUsageStatsTexts(
+        summary: VacationSummary(totalGranted: 10, totalUsed: 0, totalRemaining: 10),
+        remainingDays: 10.0,
+      );
+      expect(texts.granted, '10.0日');
+      expect(texts.used, '0.0日');
+      expect(texts.remaining, '10.0日');
+    });
   });
 
   // ========== N118 3/4 3d：有給の統計カード ==========

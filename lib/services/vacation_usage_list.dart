@@ -7,6 +7,7 @@
 import 'package:shiftsleep/models/vacation_model.dart';
 import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/shift_draft.dart';
+import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 
 /// 使用日数の箱に足す、押せると分かる小さな文字
 /// N236：▶（U+25B6）は端末によって絵文字になるので使わない。右に Icons.chevron_right を並べる
@@ -145,7 +146,7 @@ String vacationRowDateText(DateTime date) => '${date.month}/${date.day}';
 String vacationRowLabel(double days) {
   if (days == 0.5) return '半休';
   if (days == 1.0) return '有休';
-  return '${days.toStringAsFixed(1)}日';
+  return vacationDaysText(days);
 }
 
 /// 列の下の合計（統計カードと同じく小数 1 桁。例：計 3.5 日）
