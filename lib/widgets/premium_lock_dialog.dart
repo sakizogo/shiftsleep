@@ -11,6 +11,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N241
 import 'package:shiftsleep/screens/premium_purchase_screen.dart';
 import 'package:shiftsleep/services/premium_service.dart';
 
@@ -52,7 +53,7 @@ Future<void> showPremiumLockDialog(
                       description,
                       style: const TextStyle(
                         fontSize: 14,
-                        color: Colors.grey,
+                        color: AppColors.textSecondary,  // N241
                         fontStyle: FontStyle.italic,
                       ),
                     ),
