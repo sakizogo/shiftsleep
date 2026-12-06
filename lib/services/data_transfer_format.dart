@@ -173,7 +173,7 @@ const List<TransferTable> transferTables = [
     TransferColumn.text('wake_up_time', nullable: true, defaultValue: '07:00'),
     TransferColumn.text('selected_alarm_sound', nullable: true, defaultValue: 'default'),
     TransferColumn.integer('advice_promo_visible', nullable: true, defaultValue: 1),
-    TransferColumn.number('carried_over_days', nullable: true, defaultValue: 0),
+    TransferColumn.integer('carried_over_days', nullable: true, defaultValue: 0),  // N249：小数ははじく（欄・保存は整数だけ）
     TransferColumn.dateTime('first_accrual_date', nullable: true),
     TransferColumn.dateTime('carried_over_base_date', nullable: true),
     TransferColumn.dateTime('created_at'),
