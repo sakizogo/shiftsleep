@@ -7,6 +7,7 @@ import 'package:shiftsleep/models/vacation_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
+import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3c
 import 'package:shiftsleep/services/vacation_usage_shift.dart';  // N226 3/3
 
@@ -483,6 +484,8 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
       );
     }
 
+    // N246：統計カードの 3 つの文字（付与がなく _summary が null でも「0.0日」）
+    final stats = vacationUsageStatsTexts(summary: _summary, remainingDays: _totalRemainingDays);
     return Scaffold(
       appBar: AppBar(
         title: const Text('有給使用記録'),
@@ -527,7 +530,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                             children: [
                               // N85：数字を上・ラベルを下に。N86：付与の数字は textPrimary
                               Text(
-                                '${_summary?.totalGranted ?? 0}日',
+                                stats.granted,
                                 style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
@@ -546,7 +549,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                             children: [
                               // N86：ホームの有給統計と同じ色（赤をやめる）
                               Text(
-                                '${_summary?.totalUsed.toStringAsFixed(1) ?? '0'}日',
+                                stats.used,
                                 style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
@@ -564,7 +567,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${_totalRemainingDays.toStringAsFixed(1)}日',
+                                stats.remaining,
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -873,8 +876,8 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                         const SizedBox(height: 4),
                         Text(
                           isPlanned
-                              ? '${usage.daysUsed.toStringAsFixed(1)}日使用（予定）'
-                              : '${usage.daysUsed.toStringAsFixed(1)}日使用',
+                              ? '${vacationDaysText(usage.daysUsed)}使用（予定）'
+                              : '${vacationDaysText(usage.daysUsed)}使用',
                           style: const TextStyle(
                             fontSize: 14,
                             color: Colors.grey,

@@ -1,4 +1,5 @@
 import 'package:shiftsleep/repositories/vacation_repository.dart';
+import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 
 /// N165 2b：有給設定の保存で付与を合わせ直すときの判定と文言（DB にも画面にも依存しない）
 
@@ -16,7 +17,7 @@ bool isFirstAccrualDateChanged({required DateTime? saved, required DateTime? inp
 String accrualDateText(DateTime date) => '${date.year}年${date.month}月${date.day}日';
 
 /// 日数の表示（例：10.0日。ほかの有休の画面と同じく小数 1 桁）
-String accrualDaysText(double days) => '${days.toStringAsFixed(1)}日';
+String accrualDaysText(double days) => vacationDaysText(days);
 
 /// どの付与にも入らなくなる使用のうち、新しい初回付与日より前の使用のほかの分（0 以下なら 0）
 double extraUnallocatedDays(AccrualSyncImpact impact) {

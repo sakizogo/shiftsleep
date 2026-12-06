@@ -7,7 +7,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shiftsleep/models/vacation_model.dart';
+import 'package:shiftsleep/repositories/vacation_repository.dart';  // N246
 import 'package:shiftsleep/services/vacation_allocation.dart';
+import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 
 /// 有給設定画面・有給使用画面・有給の統計カードの読み込みの状態
 /// - loading：最初の読み込み中（保存などのあとの読み直しでは戻さない）
@@ -55,6 +57,19 @@ const vacationUsageLoadFailedBody =
     '残日数・使用履歴を確かめられないため、読み込めるまで使用記録の追加・削除はできません。'
     '［再読み込み］を押してください';
 
+/// N246：有給使用画面の統計カードの 3 つの文字（付与・うち使用・残り）
+/// summary が null（付与が 1 件もない）なら付与・使用は 0.0 として出す。残りは calculateRemainingDays の値
+({String granted, String used, String remaining}) vacationUsageStatsTexts({
+  required VacationSummary? summary,
+  required double remainingDays,
+}) {
+  return (
+    granted: vacationDaysText(summary?.totalGranted ?? 0.0),
+    used: vacationDaysText(summary?.totalUsed ?? 0.0),
+    remaining: vacationDaysText(remainingDays),
+  );
+}
+
 /// 有給使用画面の再読み込みの結果の知らせ（color が null なら既定の色）
 ({String text, Color? color}) vacationUsageReloadMessage({required bool succeeded}) {
   if (succeeded) {
@@ -73,7 +88,7 @@ const vacationStatsLoadFailedText = '❌ 有給の統計を読み込めません
 
 /// 統計カードの日数の表示。読めなかった（null）なら「—」。0 は「0.0日」（失敗と 0 日を分ける）
 String vacationStatsDaysText(double? days) =>
-    days == null ? '—' : '${days.toStringAsFixed(1)}日';
+    days == null ? '—' : vacationDaysText(days);
 
 /// 内訳の行・消滅予定のカードを出すか（読み込めたときだけ。D4：失敗中は出さない）
 bool showVacationStatsDetails(VacationLoadState state) => state == VacationLoadState.loaded;
