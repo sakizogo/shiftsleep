@@ -126,6 +126,10 @@ const Color homeStatLabelColor = AppColors.textSecondary;
 /// N215：SRI の評価の文字の色（SJL の「正常範囲」と同じ。背景 #F0F0F0 と 14:1）
 const Color sriEvaluationColor = AppColors.textPrimary;
 
+/// N241：下のタブの選ばれていないラベル・アイコンの色（textMuted #999999 は白地で 2.8:1）
+/// - 白地で約 5.7:1。選ばれているもの（紫）とは、色みと文字の大きさ（既定 14／12）でも見分ける
+const Color homeNavUnselectedColor = AppColors.textSecondary;
+
 /// N213：見出しのアイコン（色だけに頼らず形でも区別する）
 IconData bodyClockIcon(BodyClockLevel level) {
   switch (level) {
@@ -870,7 +874,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
         selectedItemColor: AppColors.primaryGradientStart,
-        unselectedItemColor: AppColors.textMuted,
+        unselectedItemColor: homeNavUnselectedColor,  // N241
         items: [
           const BottomNavigationBarItem(
             icon: Icon(Icons.home),
@@ -1096,7 +1100,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               Text(
                                 'まだ記録がありません',
                                 style: AppTextStyles.bodyTextStyle.copyWith(
-                                  color: AppColors.textMuted,
+                                  color: AppColors.textSecondary,  // N241
                                 ),
                               ),
                               // N106：押し忘れた睡眠をあとから追加
@@ -1230,7 +1234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             Text(
                               'まだ記録がありません',
                               style: AppTextStyles.bodyTextStyle.copyWith(
-                                color: AppColors.textMuted,
+                                color: AppColors.textSecondary,  // N241
                               ),
                             ),
                             // N106：押し忘れた睡眠をあとから追加
@@ -1510,7 +1514,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   style: AppTextStyles.descriptionStyle
                                       .copyWith(
                                     fontSize: 10,
-                                    color: AppColors.textMuted,
+                                    color: AppColors.textSecondary,  // N241
                                   ),
                                 ),
                               ],
@@ -1558,7 +1562,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   style: AppTextStyles.descriptionStyle
                                       .copyWith(
                                     fontSize: 10,
-                                    color: AppColors.textMuted,
+                                    color: AppColors.textSecondary,  // N241
                                   ),
                                 ),
                               ],

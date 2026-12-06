@@ -32,6 +32,10 @@ import 'package:shiftsleep/widgets/premium_status_panel.dart';  // N138＋N139 3
 import 'package:shiftsleep/widgets/review_code_dialog.dart';  // N213
 import 'package:shiftsleep/widgets/sleep_plan_settings_section.dart';  // A-4 2/3
 
+/// N241：今夜が未設定のときの起床時刻の色（textMuted #999999 は白地で 2.8:1）
+/// - 白地で約 5.7:1。設定済みの textPrimary とは色の濃さに加え、下の「今夜は未設定」の文字でも分かる
+const Color wakeTimeUnsetColor = AppColors.textSecondary;
+
 class SettingsScreen extends StatefulWidget {
   final String userId;
 
@@ -677,7 +681,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   'ホームと改善アドバイスに、プレミアム版の案内を表示します',
                                   style: AppTextStyles.bodyTextStyle.copyWith(
                                     fontSize: 12,
-                                    color: AppColors.textMuted,
+                                    color: AppColors.textSecondary,  // N241
                                   ),
                                 ),
                               ],
@@ -751,7 +755,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   Text(
                                     '${displayWakeUpTime.hour.toString().padLeft(2, '0')}:${displayWakeUpTime.minute.toString().padLeft(2, '0')}',
                                     style: isUnsetTonight
-                                        ? AppTextStyles.largeNumberStyle.copyWith(fontSize: 32, color: AppColors.textMuted)
+                                        ? AppTextStyles.largeNumberStyle.copyWith(fontSize: 32, color: wakeTimeUnsetColor)  // N241
                                         : AppTextStyles.largeNumberStyle.copyWith(fontSize: 32),
                                   ),
                                   const Spacer(),
@@ -782,7 +786,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   '今夜は未設定（「変更」で予約）',
                                   style: AppTextStyles.bodyTextStyle.copyWith(
                                     fontSize: 11,
-                                    color: AppColors.textMuted,
+                                    color: AppColors.textSecondary,  // N241
                                   ),
                                 ),
                             ],
@@ -809,7 +813,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'ON：毎晩この時刻で起こします\nOFF：「変更」で選んだ夜だけ使います\n※出勤前アラームの方が早い日はそちらを優先します',
                             style: AppTextStyles.bodyTextStyle.copyWith(
                               fontSize: 11,
-                              color: AppColors.textMuted,
+                              color: AppColors.textSecondary,  // N241
                             ),
                           ),
                           value: _useDailyWakeUpSetting,
@@ -842,7 +846,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'シフト出勤予定時刻の何分前に通知します',
                         style: AppTextStyles.bodyTextStyle.copyWith(
                           fontSize: 11,
-                          color: AppColors.textMuted,
+                          color: AppColors.textSecondary,  // N241
                         ),
                       ),
                       const SizedBox(height: 8.0),
@@ -1143,7 +1147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         '有給休暇が付与される日付を設定します（月/日）',
                         style: AppTextStyles.bodyTextStyle.copyWith(
                           fontSize: 11,
-                          color: AppColors.textMuted,
+                          color: AppColors.textSecondary,  // N241
                         ),
                       ),
                       const SizedBox(height: 8.0),

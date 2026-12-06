@@ -512,7 +512,7 @@ class _EditSleepRecordScreenState extends State<EditSleepRecordScreen> {
               '入眠: ${_formatDateTime(_resolvedTimes.start)} → 起床: ${_formatDateTime(_resolvedTimes.end)}',
               style: AppTextStyles.bodyTextStyle.copyWith(
                 fontSize: 12,
-                color: AppColors.textMuted,
+                color: AppColors.textSecondary,  // N241
               ),
             ),
           ),
