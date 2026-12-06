@@ -56,14 +56,14 @@ class AppTextStyles {
   static const TextStyle captionStyle = TextStyle(
     fontSize: 13,
     fontWeight: FontWeight.w500,
-    color: AppColors.textMuted,
+    color: AppColors.textSecondary,  // N241：白地で約 5.7:1（textMuted は約 2.8:1）
   );
 
   // Small Description
   static const TextStyle descriptionStyle = TextStyle(
     fontSize: 13,
     fontWeight: FontWeight.w400,
-    color: AppColors.textMuted,
+    color: AppColors.textSecondary,  // N241
     height: 1.5,
   );
 
@@ -79,13 +79,13 @@ class AppTextStyles {
   static const TextStyle labelStyle = TextStyle(
     fontSize: 12,
     fontWeight: FontWeight.w400,
-    color: AppColors.textMuted,
+    color: AppColors.textSecondary,  // N241
   );
 
   // Subtitle Label
   static const TextStyle subtitleLabelStyle = TextStyle(
     fontSize: 12,
     fontWeight: FontWeight.w500,
-    color: AppColors.textMuted,
+    color: AppColors.textSecondary,  // N241
   );
 }
