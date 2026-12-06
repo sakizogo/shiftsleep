@@ -127,8 +127,16 @@ const Color homeStatLabelColor = AppColors.textSecondary;
 const Color sriEvaluationColor = AppColors.textPrimary;
 
 /// N241：下のタブの選ばれていないラベル・アイコンの色（textMuted #999999 は白地で 2.8:1）
-/// - 白地で約 5.7:1。選ばれているもの（紫）とは、色みと文字の大きさ（既定 14／12）でも見分ける
+/// - 白地で約 5.7:1。選ばれているもの（homeNavSelectedColor・太字）とは、色み・太さ・文字の大きさ（14／12）で見分ける
 const Color homeNavUnselectedColor = AppColors.textSecondary;
+
+/// N250：下のタブの選ばれているラベル・アイコンの色（primaryGradientStart #8B5CF6 は白地で 4.23:1）
+/// - 白地で約 7.1:1。primaryGradientStart 自体は変えない
+const Color homeNavSelectedColor = Color(0xFF6D28D9);
+
+/// N250：選ばれているラベルの文字（太字にして、色だけに頼らない）
+/// - fontSize は持たせない（BottomNavigationBar の selectedFontSize 14 をそのまま使う）
+const TextStyle homeNavSelectedLabelStyle = TextStyle(fontWeight: FontWeight.w700);
 
 /// N213：見出しのアイコン（色だけに頼らず形でも区別する）
 IconData bodyClockIcon(BodyClockLevel level) {
@@ -873,7 +881,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         },
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
-        selectedItemColor: AppColors.primaryGradientStart,
+        selectedItemColor: homeNavSelectedColor,  // N250
+        selectedLabelStyle: homeNavSelectedLabelStyle,  // N250
         unselectedItemColor: homeNavUnselectedColor,  // N241
         items: [
           const BottomNavigationBarItem(
