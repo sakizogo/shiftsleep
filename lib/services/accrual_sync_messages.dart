@@ -46,9 +46,9 @@ List<String> accrualSyncWarningLines({
 }) {
   final lines = <String>[];
   if (impact.carryOverTargetLost) {
-    lines.add('⚠️ 持ち越し $carriedOverDays 日の対象の付与がなくなり、残りに数えられなくなります');
+    lines.add('⚠️ 持ち越し ${accrualDaysText(carriedOverDays.toDouble())}の対象の付与がなくなり、残りに数えられなくなります');
   } else if (isCarryOverExpiryShortened(impact: impact, carriedOverDays: carriedOverDays)) {
-    lines.add('⚠️ 持ち越し $carriedOverDays 日の失効日が ${accrualDateText(impact.carryOverExpiryBefore!)}'
+    lines.add('⚠️ 持ち越し ${accrualDaysText(carriedOverDays.toDouble())}の失効日が ${accrualDateText(impact.carryOverExpiryBefore!)}'
         ' → ${accrualDateText(impact.carryOverExpiryAfter!)} に早まります。必要なら持ち越しの日数を見直してください');
   }
   final extra = extraUnallocatedDays(impact);

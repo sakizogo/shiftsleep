@@ -658,7 +658,7 @@ void main() {
       expect(impact.carryOverExpiryAfter, expiry(2026, 11, 19));
       expect(
         warningsFor(impact, DateTime(2024, 11, 20)),
-        ['⚠️ 持ち越し 5 日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
+        ['⚠️ 持ち越し 5.0日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
       );
     });
 
@@ -672,7 +672,7 @@ void main() {
       expect(impact.carryOverExpiryAfter, expiry(2027, 9, 29));
       expect(
         warningsFor(impact, DateTime(2024, 9, 30)),
-        ['⚠️ 持ち越し 5 日の失効日が 2027年9月30日 → 2027年9月29日 に早まります。必要なら持ち越しの日数を見直してください'],
+        ['⚠️ 持ち越し 5.0日の失効日が 2027年9月30日 → 2027年9月29日 に早まります。必要なら持ち越しの日数を見直してください'],
       );
     });
 
@@ -697,7 +697,7 @@ void main() {
       expect(impact.carryOverExpiryAfter, isNull);
       expect(
         warningsFor(impact, DateTime(2026, 10, 5)),
-        ['⚠️ 持ち越し 5 日の対象の付与がなくなり、残りに数えられなくなります'],
+        ['⚠️ 持ち越し 5.0日の対象の付与がなくなり、残りに数えられなくなります'],
       );
     });
 
@@ -728,7 +728,7 @@ void main() {
       expect(impact.carryOverExpiryAfter, expiry(2027, 9, 30));
       expect(
         warningsFor(impact, DateTime(2024, 10, 1)),
-        ['⚠️ 持ち越し 5 日の失効日が 2027年10月1日 → 2027年9月30日 に早まります。必要なら持ち越しの日数を見直してください'],
+        ['⚠️ 持ち越し 5.0日の失効日が 2027年10月1日 → 2027年9月30日 に早まります。必要なら持ち越しの日数を見直してください'],
       );
     });
 
