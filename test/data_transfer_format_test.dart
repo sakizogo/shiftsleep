@@ -412,12 +412,26 @@ void main() {
       final payload = _ok(_parseEdited((j) {
         _row(j, 'vacation_usage')['days_used'] = 1;
         _row(j, 'vacation_accruals')['days_granted'] = 10.5;
-        _row(j, 'app_settings')['carried_over_days'] = 2.5;
       }));
       expect(payload.tables['vacation_usage']![0]['days_used'], 1);
       expect(payload.tables['vacation_accruals']![0]['days_granted'], 10.5);
-      expect(payload.tables['app_settings']![0]['carried_over_days'], 2.5);
       expect(_error(_parseEdited((j) => _row(j, 'vacation_usage')['days_used'] = '0.5')), TransferFileError.invalidData);
+    });
+
+    test('N249：carried_over_days は整数の列（2.5 は invalidData・2.0 は 2 として受ける）', () {
+      expect(_error(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = 2.5)), TransferFileError.invalidData);
+      final payload = _ok(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = 2.0));
+      expect(payload.tables['app_settings']![0]['carried_over_days'], 2);
+      expect(payload.tables['app_settings']![0]['carried_over_days'], isA<int>());
+    });
+
+    test('N249：carried_over_days を整数にしても、days_granted の 10.5 はこれまでどおり受ける', () {
+      final payload = _ok(_parseEdited((j) {
+        _row(j, 'vacation_accruals')['days_granted'] = 10.5;
+        _row(j, 'app_settings')['carried_over_days'] = 3;
+      }));
+      expect(payload.tables['vacation_accruals']![0]['days_granted'], 10.5);
+      expect(payload.tables['app_settings']![0]['carried_over_days'], 3);
     });
 
     test('日時の列が読めなければ invalidData（日付だけの形は読める）', () {
