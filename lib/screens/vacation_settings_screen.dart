@@ -975,7 +975,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
               onPressed: _canEdit && !_isBusy ? _generateAccrualSchedule : null,
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 48),
-                backgroundColor: Colors.green,
+                backgroundColor: AppColors.infoBlue,  // N208
               ),
               child: Text(
                 _isResyncing ? '⏳ 確認中…' : '⚡ 付与スケジュールを自動生成',

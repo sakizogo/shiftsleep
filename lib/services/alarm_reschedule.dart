@@ -6,6 +6,7 @@
 // N125：設定の保存で分数が変わったら、pre を取り消して新しい分数で登録し直す（文言は settingsSaveMessages）
 // DB・アラームには依存しない
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
@@ -79,7 +80,7 @@ List<({DateTime date, TimeOfDay startTime, DateTime startAt, DateTime preAt})> p
   if (count == 0) {
     return (text: 'ℹ️ 登録し直す出勤日はありません', color: null);
   }
-  return (text: '✅ 出勤前アラームを $count件 登録し直しました', color: Colors.green);
+  return (text: '✅ 出勤前アラームを $count件 登録し直しました', color: AppColors.successGreen);  // N208
 }
 
 /// N181：アラームを OFF にして、登録済みのアラームをすべて取り消せたときの文言
@@ -221,7 +222,7 @@ List<({String text, Color? color})> settingsSaveMessages({
     if (mainAlarmError != null)
       (text: mainAlarmError, color: Colors.orange)
     else
-      (text: '$savedText$suffix', color: Colors.green),
+      (text: '$savedText$suffix', color: AppColors.successGreen),  // N208
     if (preWarning != null) preWarning,
   ];
 }

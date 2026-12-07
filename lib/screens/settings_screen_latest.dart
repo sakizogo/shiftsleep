@@ -554,7 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           messenger.showSnackBar(
             const SnackBar(
               content: Text('❌ アラーム音を保存できませんでした。もう一度お試しください'),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.warningRed,  // N208
               duration: Duration(seconds: 3),
             ),
           );
@@ -1533,7 +1533,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       messenger.showSnackBar(
         const SnackBar(
           content: Text('❌ 設定を保存できませんでした。もう一度お試しください'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.warningRed,  // N208
         ),
       );
       return;
@@ -1570,7 +1570,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       messenger.showSnackBar(
         const SnackBar(
           content: Text('❌ 設定は保存しましたが、起床時刻を画面に反映できませんでした。もう一度［設定を保存］を押してください'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.warningRed,  // N208
         ),
       );
       return;
@@ -1650,7 +1650,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SnackBar(
           content: Text(message.text),
           backgroundColor: message.color,
-          duration: Duration(seconds: message.color == Colors.green ? 2 : 6),
+          duration: Duration(seconds: message.color == AppColors.successGreen ? 2 : 6),  // N208
         ),
       );
     }

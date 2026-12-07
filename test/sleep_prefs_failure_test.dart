@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
@@ -441,7 +442,7 @@ void main() {
       await tapButton(tester, provider);
 
       expect(find.textContaining('❌ 睡眠の記録を保存できませんでした'), findsOneWidget);
-      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.red);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, AppColors.warningRed);  // N208
       expect(find.text(_sleepingText), findsNothing);
       expect(repository.records, isEmpty);
       expect(provider.isSleepingNow, isFalse);

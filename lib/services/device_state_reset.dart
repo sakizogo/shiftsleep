@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart' show Color, Colors, ScaffoldMessengerState, SnackBar, Text;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/alarm_permission.dart';
@@ -362,7 +363,7 @@ Future<List<({String text, bool warning})>> runDeviceStateResetIfRestored({
 /// N222 4/4：知らせの SnackBar の色と表示時間（warning はオレンジ、それ以外は ✅ と同じ緑。どちらも 6 秒）
 ({Color color, Duration duration}) deviceStateResetSnackBarStyle(bool warning) => warning
     ? (color: Colors.orange, duration: const Duration(seconds: 6))
-    : (color: Colors.green, duration: const Duration(seconds: 6));
+    : (color: AppColors.successGreen, duration: const Duration(seconds: 6));  // N208
 
 /// N222 4/4：知らせを順番に SnackBar で出す（前を消さずに続けて出す）
 void showDeviceStateResetMessages(

@@ -172,7 +172,7 @@ String premiumPlanLogLine(PremiumPlan plan) {
 ({String text, Color color})? premiumPurchaseMessage(PremiumPurchaseOutcome outcome) {
   switch (outcome) {
     case PremiumPurchaseOutcome.success:
-      return (text: '✨ プレミアム版になりました。ありがとうございます！', color: Colors.green);
+      return (text: '✨ プレミアム版になりました。ありがとうございます！', color: AppColors.successGreen);  // N208
     case PremiumPurchaseOutcome.notEntitled:
       return (
         text: '❌ 購入は完了しましたが、プレミアム版を有効にできませんでした。［購入を復元］をお試しください',
@@ -198,7 +198,7 @@ String premiumPlanLogLine(PremiumPlan plan) {
 ({String text, Color color})? premiumRestoreMessage(PremiumRestoreOutcome outcome) {
   switch (outcome) {
     case PremiumRestoreOutcome.restored:
-      return (text: '✨ 購入を復元しました。プレミアム版をご利用いただけます', color: Colors.green);
+      return (text: '✨ 購入を復元しました。プレミアム版をご利用いただけます', color: AppColors.successGreen);  // N208
     case PremiumRestoreOutcome.nothingToRestore:
       return (text: 'ℹ️ 復元できる購入が見つかりませんでした', color: AppColors.infoBlue);  // N251
     case PremiumRestoreOutcome.network:

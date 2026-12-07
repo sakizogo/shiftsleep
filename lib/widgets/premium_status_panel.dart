@@ -102,11 +102,11 @@ class PremiumStatusPanel extends StatelessWidget {
           padding: const EdgeInsets.all(AppDimensions.paddingMedium),
           decoration: BoxDecoration(
             color: isPremium
-                ? Colors.green.withValues(alpha: 0.05)
+                ? AppColors.successGreen.withValues(alpha: 0.05)  // N208
                 : Colors.grey.withValues(alpha: 0.05),
             border: Border.all(
               color: isPremium
-                  ? Colors.green
+                  ? AppColors.successGreen  // N208
                   : AppColors.borderDefault,
             ),
             borderRadius: BorderRadius.circular(
@@ -137,7 +137,7 @@ class PremiumStatusPanel extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: isPremium
-                              ? Colors.green
+                              ? AppColors.successGreen  // N208
                               : premiumFreeBadgeColor,  // N241
                           borderRadius: BorderRadius.circular(12.0),
                         ),
@@ -154,7 +154,7 @@ class PremiumStatusPanel extends StatelessWidget {
                   ),
                   Icon(
                     isPremium ? Icons.check_circle : Icons.info,
-                    color: isPremium ? Colors.green : AppColors.textMuted,
+                    color: isPremium ? AppColors.successGreen : AppColors.textMuted,  // N208
                     size: 40,
                   ),
                 ],
@@ -220,7 +220,7 @@ class PremiumStatusPanel extends StatelessWidget {
                     vertical: AppDimensions.paddingMedium,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.1),
+                    color: AppColors.successGreen.withValues(alpha: 0.1),  // N208
                     borderRadius: BorderRadius.circular(
                       AppDimensions.borderRadiusMedium,
                     ),
@@ -232,7 +232,7 @@ class PremiumStatusPanel extends StatelessWidget {
                               label: premiumReviewUnlockLabel,
                               parts: premiumReviewUnlockLabelParts,
                               style: AppTextStyles.bodyTextStyle.copyWith(
-                                color: Colors.green,
+                                color: AppColors.successGreen,  // N208
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -241,7 +241,7 @@ class PremiumStatusPanel extends StatelessWidget {
                             label: premiumInUseLabel,
                             parts: premiumInUseLabelParts,
                             style: AppTextStyles.bodyTextStyle.copyWith(
-                              color: Colors.green,
+                              color: AppColors.successGreen,  // N208
                               fontWeight: FontWeight.w600,
                             ),
                           ),

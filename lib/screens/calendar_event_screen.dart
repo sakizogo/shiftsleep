@@ -209,7 +209,7 @@ class CalendarEventScreenState extends State<CalendarEventScreen> {
 
   Future<void> _saveEvent() async {
     if (_selectedEventType == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('イベント種類を選択してください'), backgroundColor: Colors.red));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('イベント種類を選択してください'), backgroundColor: AppColors.warningRed));  // N208
       return;
     }
 

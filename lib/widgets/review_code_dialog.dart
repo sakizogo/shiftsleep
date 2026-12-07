@@ -8,6 +8,7 @@
 // - 処理中は PopScope で、外のタップと戻るボタンで閉じない（閉じたあとの pop が下の画面を閉じないように）
 // - 色だけで区別しない（知らせの文の頭に記号）
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/services/review_unlock.dart';
 
@@ -49,7 +50,7 @@ enum ReviewCodeDialogResult {
     switch (result) {
       ReviewCodeDialogResult.unlocked => (
           text: reviewUnlockedText,
-          color: Colors.green
+          color: AppColors.successGreen  // N208
         ),
       ReviewCodeDialogResult.unlockedThisSessionOnly => (
           text: reviewUnlockNotSavedText,

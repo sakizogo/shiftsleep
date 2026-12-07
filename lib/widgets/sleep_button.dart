@@ -126,7 +126,7 @@ class _SleepButtonState extends State<SleepButton>
         messenger.showSnackBar(
           const SnackBar(
             content: Text('❌ 睡眠の記録を保存できませんでした。もう一度お試しください'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.warningRed,  // N208
           ),
         );
         return;
@@ -175,7 +175,7 @@ class _SleepButtonState extends State<SleepButton>
       messenger.showSnackBar(
         const SnackBar(
           content: Text('❌ 「今から寝る」を完了できませんでした。睡眠中の表示になっているか確かめてください'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.warningRed,  // N208
         ),
       );
     }
@@ -218,7 +218,7 @@ class _SleepButtonState extends State<SleepButton>
       messenger.showSnackBar(
         const SnackBar(
           content: Text('❌ 起床を記録できませんでした。もう一度「起きる」を押してください'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.warningRed,  // N208
         ),
       );
     }
