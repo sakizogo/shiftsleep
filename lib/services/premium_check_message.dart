@@ -13,6 +13,6 @@ const premiumCheckFreeText = '無料版をご利用中です。プレミアム�
 
 /// 確かめたあとの SnackBar の文言と色
 ({String text, Color color}) premiumCheckMessage(bool isPremium) {
-  if (isPremium) return (text: premiumCheckPremiumText, color: Colors.green);
+  if (isPremium) return (text: premiumCheckPremiumText, color: AppColors.successGreen);  // N208
   return (text: premiumCheckFreeText, color: AppColors.infoBlue);  // N251
 }

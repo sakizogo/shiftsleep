@@ -2211,7 +2211,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 style: AppTextStyles.labelStyle.copyWith(
                                                   fontWeight: FontWeight.w600,
                                                   fontSize: 11,
-                                                  color: AppColors.summaryWeekBorder,
+                                                  color: AppColors.summaryWeekText,  // N208：薄い緑の地と 5.88:1
                                                 ),
                                                 textAlign: TextAlign.center,
                                               ),
@@ -2232,7 +2232,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 '月～日累計',
                                                 style: AppTextStyles.descriptionStyle.copyWith(
                                                   fontSize: 10,
-                                                  color: AppColors.summaryWeekBorder,
+                                                  color: AppColors.summaryWeekText,  // N208
                                                 ),
                                                 textAlign: TextAlign.center,
                                               ),

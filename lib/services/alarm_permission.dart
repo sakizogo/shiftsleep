@@ -6,6 +6,7 @@
 // N128 2/2：「許可なし → 許可あり」に変わったら出勤前アラームを登録し直す（判定と文言）
 // N129 1/2：通知の許可がないと、鳴ったアラームを通知の「停止」から止められないため、バナーで案内する
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/services/alarm_reschedule.dart';
 
 /// 説明のダイアログを出したかどうかの SharedPreferences のキー
@@ -88,7 +89,7 @@ List<({String text, Color? color})> alarmPermissionGrantedMessages({
   required bool alarmDisabled,
   bool manualWakeNotRestored = false,
 }) {
-  const ({String text, Color? color}) granted = (text: alarmPermissionGrantedText, color: Colors.green);
+  const ({String text, Color? color}) granted = (text: alarmPermissionGrantedText, color: AppColors.successGreen);  // N208
   final List<({String text, Color? color})> messages;
   if (readFailed) {
     messages = [granted, (text: alarmPermissionGrantedReadFailedText, color: Colors.orange)];
@@ -97,7 +98,7 @@ List<({String text, Color? color})> alarmPermissionGrantedMessages({
   } else if (alarmDisabled || count == 0) {
     messages = [granted];
   } else {
-    messages = [(text: '$alarmPermissionGrantedText（出勤前アラーム $count件を登録しました）', color: Colors.green)];
+    messages = [(text: '$alarmPermissionGrantedText（出勤前アラーム $count件を登録しました）', color: AppColors.successGreen)];  // N208
   }
   return [
     ...messages,

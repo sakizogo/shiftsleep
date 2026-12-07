@@ -202,7 +202,7 @@ void main() {
     test('購入の結果：キャンセルと処理中は何も出さず、ほかは絵文字つきで色を分ける', () {
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.cancelled), isNull);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.inProgress), isNull);
-      expect(premiumPurchaseMessage(PremiumPurchaseOutcome.success)!.color, Colors.green);
+      expect(premiumPurchaseMessage(PremiumPurchaseOutcome.success)!.color, AppColors.successGreen);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.notEntitled)!.color, AppColors.warningRed);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.network)!.color, Colors.orange);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.pending)!.color, AppColors.infoBlue);  // N251
@@ -219,7 +219,7 @@ void main() {
 
     test('復元の結果：処理中は何も出さず、ほかは絵文字つきで色を分ける', () {
       expect(premiumRestoreMessage(PremiumRestoreOutcome.inProgress), isNull);
-      expect(premiumRestoreMessage(PremiumRestoreOutcome.restored)!.color, Colors.green);
+      expect(premiumRestoreMessage(PremiumRestoreOutcome.restored)!.color, AppColors.successGreen);
       expect(premiumRestoreMessage(PremiumRestoreOutcome.nothingToRestore)!.color, AppColors.infoBlue);  // N251
       expect(premiumRestoreMessage(PremiumRestoreOutcome.network)!.color, Colors.orange);
       expect(premiumRestoreMessage(PremiumRestoreOutcome.notConfigured)!.text, premiumNotReadyText);
@@ -507,7 +507,7 @@ void main() {
     }
 
     test('知らせは文の頭に記号を付け、色を分ける（解除できたときだけ、いつもの色で記号なし）', () {
-      expect(reviewCodeResultMessage(ReviewCodeDialogResult.unlocked), (text: '✨ 審査用コードでプレミアム版を解放しました', color: Colors.green));
+      expect(reviewCodeResultMessage(ReviewCodeDialogResult.unlocked), (text: '✨ 審査用コードでプレミアム版を解放しました', color: AppColors.successGreen));
       expect(reviewCodeResultMessage(ReviewCodeDialogResult.unlockedThisSessionOnly).color, Colors.orange);
       expect(reviewCodeResultMessage(ReviewCodeDialogResult.unlockedThisSessionOnly).text, matches(RegExp(r'^⚠️ .*再起動すると元に戻ります$')));
       expect(reviewCodeResultMessage(ReviewCodeDialogResult.clearNotSaved).color, Colors.orange);
@@ -543,7 +543,7 @@ void main() {
       expect(dialog, findsNothing);
       expect(screen, findsNothing);
       expect(find.text(reviewUnlockedText), findsOneWidget);
-      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.green);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, AppColors.successGreen);
       expect(provider.isPremiumUser, isTrue);
       expect(provider.isReviewUnlockOnly, isTrue);
       expect(purchases, 0);

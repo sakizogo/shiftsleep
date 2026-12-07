@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
@@ -254,7 +255,7 @@ void main() {
     test('1. 成功 → ✅ と件数（緑）', () {
       final message = rescheduleMessage(count: 3, errorMessage: null, readFailed: false, alarmDisabled: false);
       expect(message.text, '✅ 出勤前アラームを 3件 登録し直しました');
-      expect(message.color, Colors.green);
+      expect(message.color, AppColors.successGreen);
     });
 
     test('2. 0 件 → ℹ️（既定の色）', () {
@@ -449,7 +450,7 @@ void main() {
     test('1. 分数が変わっていない・OFF → 今の成功の文言だけ（緑）', () {
       final messages = settingsSaveMessages(savedText: saved, mainAlarmError: null, preAction: PreMinutesAction.none);
       expect(messages.map((m) => m.text), [saved]);
-      expect(messages[0].color, Colors.green);
+      expect(messages[0].color, AppColors.successGreen);
     });
 
     test('2. 分数が変わっていない・main の失敗 → 今のオレンジだけ', () {
@@ -466,7 +467,7 @@ void main() {
         preCount: 3,
       );
       expect(messages.map((m) => m.text), ['$saved（出勤前アラーム 3件を登録し直しました）']);
-      expect(messages[0].color, Colors.green);
+      expect(messages[0].color, AppColors.successGreen);
     });
 
     test('4. 登録し直しが 0 件 → 括弧なし', () {
@@ -494,7 +495,7 @@ void main() {
           preReadFailed: true,
         );
         expect(messages.map((m) => m.text), [saved, preMinutesFailedText]);
-        expect(messages[0].color, Colors.green);
+        expect(messages[0].color, AppColors.successGreen);
         expect(messages[1].color, Colors.orange);
       }
     });

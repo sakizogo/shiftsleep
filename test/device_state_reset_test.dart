@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/device_state_reset.dart';
@@ -626,7 +627,7 @@ void main() {
 
     test('それ以外は ✅ と同じ緑・6 秒', () {
       final style = deviceStateResetSnackBarStyle(false);
-      expect(style.color, Colors.green);
+      expect(style.color, AppColors.successGreen);
       expect(style.duration, const Duration(seconds: 6));
     });
   });
@@ -659,7 +660,7 @@ void main() {
       // 1 本目：📦（緑）。⚠️ はまだ待っている
       expect(find.text(restoredText), findsOneWidget);
       expect(find.text(deviceStateRescheduleFailedText), findsNothing);
-      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.green);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, AppColors.successGreen);
 
       // 1 本目を閉じると 2 本目：⚠️（オレンジ）
       messenger.hideCurrentSnackBar();

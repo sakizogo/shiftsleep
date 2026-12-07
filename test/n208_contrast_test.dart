@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shiftsleep/constants/colors.dart';
 import 'package:shiftsleep/screens/vacation_usage_screen.dart';
 
-// N208：有給の画面の「保存」と「削除」の色（緑と赤をやめる）
+// N208：有給の画面の「保存」と「削除」の色（緑と赤をやめる）・エラーの赤・成功の緑
 
 /// 明るさの差（WCAG のコントラスト比）
 double contrast(Color a, Color b) {
@@ -56,6 +56,41 @@ void main() {
 
     test('darkWarning は warningRed と同じ色', () {
       expect(AppColors.darkWarning, AppColors.warningRed);
+    });
+  });
+
+  group('成功の緑 successGreen（N208 3/3）', () {
+    const green = AppColors.successGreen;
+
+    test('白い文字と 4.5:1 以上（プレミアムの札）', () {
+      expect(contrast(Colors.white, green), greaterThanOrEqualTo(4.5));
+    });
+
+    test('SnackBar の文字 #F5EFF7（M3 の既定の onInverseSurface）と 4.5:1 以上', () {
+      expect(contrast(const Color(0xFFF5EFF7), green), greaterThanOrEqualTo(4.5));
+    });
+
+    test('alpha 0.1 の薄い地（設定の地 backgroundLight の上）の文字として 4.5:1 以上（「ご利用中」）', () {
+      final bg = Color.alphaBlend(green.withValues(alpha: 0.1), AppColors.backgroundLight);
+      expect(contrast(green, bg), greaterThanOrEqualTo(4.5));
+    });
+
+    test('alpha 0.05 の薄い地の上の ✓ と枠線として 3:1 以上', () {
+      final bg = Color.alphaBlend(green.withValues(alpha: 0.05), AppColors.backgroundLight);
+      expect(contrast(green, bg), greaterThanOrEqualTo(3.0));
+    });
+
+    test('summaryWeekBg の地の上の文字として 4.5:1 以上（「今週」「月～日累計」）', () {
+      expect(contrast(AppColors.summaryWeekText, AppColors.summaryWeekBg), greaterThanOrEqualTo(4.5));
+    });
+
+    test('summaryWeekText は successGreen と同じ色', () {
+      expect(AppColors.summaryWeekText, AppColors.successGreen);
+    });
+
+    test('Colors.green（白い文字と 2.78:1）に戻らない', () {
+      // Colors.green は MaterialColor（型が違う）なので、値（ARGB）で比べる
+      expect(green.toARGB32(), isNot(Colors.green.toARGB32()));
     });
   });
 }

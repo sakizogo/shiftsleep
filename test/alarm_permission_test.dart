@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/services/alarm_permission.dart';
 import 'package:shiftsleep/services/alarm_reschedule.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
@@ -164,13 +165,13 @@ void main() {
     test('1. n 件・エラーなし → 括弧つきの ✅（緑）だけ', () {
       final messages = alarmPermissionGrantedMessages(count: 3, errorMessage: null, readFailed: false, alarmDisabled: false);
       expect(messages.map((m) => m.text), ['$granted（出勤前アラーム 3件を登録しました）']);
-      expect(messages.map((m) => m.color), [Colors.green]);
+      expect(messages.map((m) => m.color), [AppColors.successGreen]);
     });
 
     test('2. 0 件 → 括弧なしの ✅ だけ', () {
       final messages = alarmPermissionGrantedMessages(count: 0, errorMessage: null, readFailed: false, alarmDisabled: false);
       expect(messages.map((m) => m.text), [granted]);
-      expect(messages.map((m) => m.color), [Colors.green]);
+      expect(messages.map((m) => m.color), [AppColors.successGreen]);
     });
 
     test('3. 分が 0 → 括弧なしの ✅ だけ', () {
@@ -181,13 +182,13 @@ void main() {
     test('4. 読めなかった → 括弧なしの ✅ のあとにオレンジ（エラーより優先）', () {
       final messages = alarmPermissionGrantedMessages(count: 0, errorMessage: denied, readFailed: true, alarmDisabled: false);
       expect(messages.map((m) => m.text), [granted, '⚠️ 出勤前アラームを登録できませんでした。シフトを確定し直してください']);
-      expect(messages.map((m) => m.color), [Colors.green, Colors.orange]);
+      expect(messages.map((m) => m.color), [AppColors.successGreen, Colors.orange]);
     });
 
     test('5. 権限エラー → 括弧なしの ✅ のあとに alarmErrorMessage のオレンジ（件数は出さない）', () {
       final messages = alarmPermissionGrantedMessages(count: 2, errorMessage: denied, readFailed: false, alarmDisabled: false);
       expect(messages.map((m) => m.text), [granted, denied]);
-      expect(messages.map((m) => m.color), [Colors.green, Colors.orange]);
+      expect(messages.map((m) => m.color), [AppColors.successGreen, Colors.orange]);
     });
 
     test('6. 睡眠中で手動起床が有効 → 最後にオレンジで「起床アラームは戻りません」（N123 と同じ文言）', () {
@@ -203,7 +204,7 @@ void main() {
         '⚠️ 起床アラームは戻りません。『起きる』→『今から寝る』をやり直してください',
       ]);
       expect(messages.last.text, manualWakeNotRestoredText);
-      expect(messages.map((m) => m.color), [Colors.green, Colors.orange]);
+      expect(messages.map((m) => m.color), [AppColors.successGreen, Colors.orange]);
     });
 
     test('7. 権限エラー＋手動起床 → ✅・権限エラー・起床アラームの順', () {

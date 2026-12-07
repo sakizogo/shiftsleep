@@ -12,6 +12,8 @@ class AppColors {
   static const Color warningRed = Color(0xFFC62828);
   /// N110：文字に使う濃い赤。N208 で warningRed と同じ値になったので、warningRed を参照する
   static const Color darkWarning = warningRed;
+  /// N208：成功・利用中の緑（Colors.green #4CAF50 → #00695C。白い文字と 2.78 → 6.61:1、SnackBar の文字と 2.46 → 5.85:1）
+  static const Color successGreen = Color(0xFF00695C);
 
   // Background & Surface
   static const Color backgroundLight = Color(0xFFFAFAFA);
@@ -46,7 +48,7 @@ class AppColors {
   /// 今週の睡眠集計用：緑系（Wong 2011: Blueish-green）
   static const Color summaryWeekBg = Color(0xFFE8F5E9);     // 薄い緑（背景）
   static const Color summaryWeekBorder = Color(0xFF009E73);  // 濃い緑（枠線）
-  static const Color summaryWeekText = Color(0xFF00695C);    // テキスト
+  static const Color summaryWeekText = successGreen;          // テキスト（N208：successGreen を参照する）
   
   /// 今月の睡眠集計用：紫系（既存 primary に調和）
   static const Color summaryMonthBg = Color(0xFFF3E5F5);    // 薄い紫（背景）

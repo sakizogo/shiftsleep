@@ -1650,7 +1650,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SnackBar(
           content: Text(message.text),
           backgroundColor: message.color,
-          duration: Duration(seconds: message.color == Colors.green ? 2 : 6),
+          duration: Duration(seconds: message.color == AppColors.successGreen ? 2 : 6),  // N208
         ),
       );
     }

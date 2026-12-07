@@ -119,7 +119,7 @@ void main() {
     }
     expect(button, findsNothing);
     expect(find.text(premiumBenefitsIntro), findsNothing);
-    expect(frameColor(tester), Colors.green);
+    expect(frameColor(tester), AppColors.successGreen);
   });
 
   testWidgets('P2：ボタンの文字に値段がない', (tester) async {
