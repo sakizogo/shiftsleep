@@ -8,8 +8,10 @@ class AppColors {
   static const Color primaryGradientEnd = Color(0xFF2563EB);
 
   // Warning & Alert
-  static const Color warningRed = Color(0xFFE53935);
-  static const Color darkWarning = Color(0xFFC62828);
+  /// N208：エラー・削除の赤（#E53935 → #C62828。白い文字と 4.23 → 5.62:1、SnackBar の文字と 3.74 → 4.97:1）
+  static const Color warningRed = Color(0xFFC62828);
+  /// N110：文字に使う濃い赤。N208 で warningRed と同じ値になったので、warningRed を参照する
+  static const Color darkWarning = warningRed;
 
   // Background & Surface
   static const Color backgroundLight = Color(0xFFFAFAFA);

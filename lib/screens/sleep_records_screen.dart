@@ -287,7 +287,7 @@ class _SleepRecordsScreenState extends State<SleepRecordsScreen> {
             },
             child: const Text(
               '削除',
-              style: TextStyle(color: Colors.red),
+              style: TextStyle(color: AppColors.warningRed),  // N208
             ),
           ),
         ],

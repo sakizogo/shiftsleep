@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shiftsleep/constants/colors.dart';
 import 'package:shiftsleep/screens/vacation_usage_screen.dart';
 
 // N208：有給の画面の「保存」と「削除」の色（緑と赤をやめる）
@@ -31,6 +32,30 @@ void main() {
       // Colors.green などは MaterialColor（型が違う）なので、値（ARGB）で比べる
       expect(vacationSaveColor.toARGB32(), isNot(Colors.green.toARGB32()));
       expect(vacationDeleteColor.toARGB32(), isNot(Colors.red.toARGB32()));
+    });
+  });
+
+  group('エラー・削除の赤 warningRed（N208 2/3）', () {
+    const red = AppColors.warningRed;
+
+    test('白い文字と 4.5:1 以上（［🔊 テストアラーム］）', () {
+      expect(contrast(Colors.white, red), greaterThanOrEqualTo(4.5));
+    });
+
+    test('SnackBar の文字 #F5EFF7（M3 の既定の onInverseSurface）と 4.5:1 以上', () {
+      expect(contrast(const Color(0xFFF5EFF7), red), greaterThanOrEqualTo(4.5));
+    });
+
+    test('ダイアログの地 #ECE6F0 の上の文字として 4.5:1 以上（「削除」）', () {
+      expect(contrast(red, const Color(0xFFECE6F0)), greaterThanOrEqualTo(4.5));
+    });
+
+    test('cardBgAlert の地の上の文字として 4.5:1 以上（「休日」・［このシフトを削除］）', () {
+      expect(contrast(red, AppColors.cardBgAlert), greaterThanOrEqualTo(4.5));
+    });
+
+    test('darkWarning は warningRed と同じ色', () {
+      expect(AppColors.darkWarning, AppColors.warningRed);
     });
   });
 }

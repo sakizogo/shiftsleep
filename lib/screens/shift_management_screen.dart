@@ -2005,7 +2005,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
                             }
                           }
                         },
-                  child: const Text('削除', style: TextStyle(color: Colors.red)),
+                  child: const Text('削除', style: TextStyle(color: AppColors.warningRed)),  // N208
                 ),
               ],
             );
