@@ -68,14 +68,14 @@ Future<void> showPremiumLockDialog(
                     ),
                     child: Column(
                       children: [
-                        const Icon(Icons.star, color: Colors.blue),
+                        const Icon(Icons.star, color: AppColors.infoBlue),  // N251
                         const SizedBox(height: 8),
                         Text(
                           message,
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Colors.blue,
+                            color: AppColors.infoBlue,  // N251
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -102,7 +102,7 @@ Future<void> showPremiumLockDialog(
               ));
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue,
+              backgroundColor: AppColors.infoBlue,  // N251
             ),
             child: const Text('プレミアム版に登録', style: TextStyle(color: Colors.white)),
           ),
@@ -125,7 +125,7 @@ Future<void> _openPurchaseScreen(BuildContext dialogContext, Future<bool> Functi
     if (!messenger.mounted) return;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      const SnackBar(content: Text(premiumComingSoonText), backgroundColor: Colors.blue),
+      const SnackBar(content: Text(premiumComingSoonText), backgroundColor: AppColors.infoBlue),  // N251
     );
     return;
   }

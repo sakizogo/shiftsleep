@@ -130,15 +130,15 @@ const Color sriEvaluationColor = AppColors.textPrimary;
 /// - 白地で約 5.7:1。選ばれているもの（homeNavSelectedColor・太字）とは、色み・太さ・文字の大きさ（14／12）で見分ける
 const Color homeNavUnselectedColor = AppColors.textSecondary;
 
-/// N250：下のタブの選ばれているラベル・アイコンの色（primaryGradientStart #8B5CF6 は白地で 4.23:1）
-/// - 白地で約 7.1:1。primaryGradientStart 自体は変えない
+/// N250：下のタブの選ばれているラベル・アイコンの色（当時の primaryGradientStart #8B5CF6 は白地で 4.23:1）
+/// - 白地で約 7.1:1。N251 で primaryGradientStart は #7C3AED（5.70:1）になったが、タブはそれより一段濃い紫のまま
 const Color homeNavSelectedColor = Color(0xFF6D28D9);
 
 /// N250：選ばれているラベルの文字（太字にして、色だけに頼らない）
 /// - fontSize は持たせない（BottomNavigationBar の selectedFontSize 14 をそのまま使う）
 const TextStyle homeNavSelectedLabelStyle = TextStyle(fontWeight: FontWeight.w700);
 
-/// N250：ホームの「現在時刻」の帯の地（黒 20%）。グラデーションの上で白い文字が 4.5:1 以上になる（5.4〜6.1:1）
+/// N250：ホームの「現在時刻」の帯の地（黒 20%）。グラデーションの上で白い文字が 4.5:1 以上になる（N251 のあとは 7.2〜7.9:1）
 const Color homeCurrentTimeLabelBgColor = Color(0x33000000);
 
 /// N213：見出しのアイコン（色だけに頼らず形でも区別する）

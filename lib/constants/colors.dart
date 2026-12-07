@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // Primary Gradient
-  static const Color primaryGradientStart = Color(0xFF8B5CF6);
-  static const Color primaryGradientEnd = Color(0xFF3B82F6);
+  /// N251：白い文字と 4.5:1 以上になるよう一段濃く（#8B5CF6 → #7C3AED。白と 4.23 → 5.70:1）
+  static const Color primaryGradientStart = Color(0xFF7C3AED);
+  /// N251：同じく一段濃く（#3B82F6 → #2563EB。白と 3.68 → 5.17:1）
+  static const Color primaryGradientEnd = Color(0xFF2563EB);
 
   // Warning & Alert
   static const Color warningRed = Color(0xFFE53935);
@@ -66,6 +68,10 @@ class AppColors {
   // N140 2/4：未確定のシフト（オレンジは失敗・警告に使っているので青にする。1 型色覚でも見分けやすい）
   static const Color draftBannerBg = Color(0xFFE3F2FD);     // バナーの背景（薄い青）
   static const Color draftAccent = Color(0xFF0072B2);       // バナーの枠・バッジの背景（Wong 2011: Blue）
+
+  /// N251：案内の青（Wong 2011: Blue）。Colors.blue #2196F3（白い文字と 3.12:1）の代わり
+  /// - 白い文字と 5.19:1・SnackBar の文字 #F5EFF7 と 4.59:1・Card の地の上の文字として 4.70:1
+  static const Color infoBlue = Color(0xFF0072B2);
 
   // N118 2/4 2c：設定を読み込めなかったときのバナー（色だけに頼らず ⚠️ と文字も出す。文字は textPrimary）
   static const Color settingsLoadFailedBg = Color(0xFFFFF9E6);      // バナーの背景（薄い黄色）

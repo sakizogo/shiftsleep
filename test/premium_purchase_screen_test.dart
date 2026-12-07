@@ -205,7 +205,7 @@ void main() {
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.success)!.color, Colors.green);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.notEntitled)!.color, AppColors.warningRed);
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.network)!.color, Colors.orange);
-      expect(premiumPurchaseMessage(PremiumPurchaseOutcome.pending)!.color, Colors.blue);
+      expect(premiumPurchaseMessage(PremiumPurchaseOutcome.pending)!.color, AppColors.infoBlue);  // N251
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.ownedByOtherAccount)!.text,
           '⚠️ この定期購入は別の Google アカウントで購入されています');
       expect(premiumPurchaseMessage(PremiumPurchaseOutcome.notConfigured)!.text, premiumNotReadyText);
@@ -220,7 +220,7 @@ void main() {
     test('復元の結果：処理中は何も出さず、ほかは絵文字つきで色を分ける', () {
       expect(premiumRestoreMessage(PremiumRestoreOutcome.inProgress), isNull);
       expect(premiumRestoreMessage(PremiumRestoreOutcome.restored)!.color, Colors.green);
-      expect(premiumRestoreMessage(PremiumRestoreOutcome.nothingToRestore)!.color, Colors.blue);
+      expect(premiumRestoreMessage(PremiumRestoreOutcome.nothingToRestore)!.color, AppColors.infoBlue);  // N251
       expect(premiumRestoreMessage(PremiumRestoreOutcome.network)!.color, Colors.orange);
       expect(premiumRestoreMessage(PremiumRestoreOutcome.notConfigured)!.text, premiumNotReadyText);
       expect(premiumRestoreMessage(PremiumRestoreOutcome.failed)!.color, AppColors.warningRed);

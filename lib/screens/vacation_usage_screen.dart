@@ -689,7 +689,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                                   },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: _selectedDaysUsed == 1.0
-                                        ? Colors.blue
+                                        ? AppColors.infoBlue  // N251
                                         : Colors.grey[300],
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                     shape: RoundedRectangleBorder(
@@ -719,7 +719,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                                   },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: _selectedDaysUsed == 0.5
-                                        ? Colors.blue
+                                        ? AppColors.infoBlue  // N251
                                         : Colors.grey[300],
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                     shape: RoundedRectangleBorder(

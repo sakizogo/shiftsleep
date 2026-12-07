@@ -678,7 +678,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.blue,
+                                  color: AppColors.infoBlue,  // N251
                                 ),
                               ),
                             ],
@@ -745,7 +745,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Colors.blue,
+                          color: AppColors.infoBlue,  // N251
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -956,7 +956,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
               onPressed: _isBusy ? null : _saveVacationSettings,  // N165 2b・3c：保存中・合わせ直し中は押せない
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 48),
-                backgroundColor: Colors.blue,
+                backgroundColor: AppColors.infoBlue,  // N251
               ),
               child: Text(
                 _isBusy && !_isResyncing ? '⏳ 保存中…' : '💾 設定を保存',
