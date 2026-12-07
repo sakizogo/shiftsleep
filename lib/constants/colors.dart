@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // Primary Gradient
-  static const Color primaryGradientStart = Color(0xFF8B5CF6);
-  static const Color primaryGradientEnd = Color(0xFF3B82F6);
+  /// N251：白い文字と 4.5:1 以上になるよう一段濃く（#8B5CF6 → #7C3AED。白と 4.23 → 5.70:1）
+  static const Color primaryGradientStart = Color(0xFF7C3AED);
+  /// N251：同じく一段濃く（#3B82F6 → #2563EB。白と 3.68 → 5.17:1）
+  static const Color primaryGradientEnd = Color(0xFF2563EB);
 
   // Warning & Alert
   static const Color warningRed = Color(0xFFE53935);
