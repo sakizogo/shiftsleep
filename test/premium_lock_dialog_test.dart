@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N251
 import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
@@ -130,7 +131,7 @@ void main() {
     expect(dialog, findsNothing);
     expect(purchaseScreen, findsNothing);
     expect(find.text(premiumNotReadyText), findsOneWidget);
-    expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, Colors.blue);
+    expect(tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor, AppColors.infoBlue);  // N251
     expect(service.fetchCalls, 0);
   });
 

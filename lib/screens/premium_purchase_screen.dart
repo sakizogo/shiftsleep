@@ -181,11 +181,11 @@ String premiumPlanLogLine(PremiumPlan plan) {
     case PremiumPurchaseOutcome.network:
       return (text: '⚠️ 通信できませんでした。電波のよいところでもう一度お試しください', color: Colors.orange);
     case PremiumPurchaseOutcome.pending:
-      return (text: 'ℹ️ お支払いの確認待ちです。確認が終わるとプレミアム版になります', color: Colors.blue);
+      return (text: 'ℹ️ お支払いの確認待ちです。確認が終わるとプレミアム版になります', color: AppColors.infoBlue);  // N251
     case PremiumPurchaseOutcome.ownedByOtherAccount:
       return (text: '⚠️ この定期購入は別の Google アカウントで購入されています', color: Colors.orange);
     case PremiumPurchaseOutcome.notConfigured:
-      return (text: premiumNotReadyText, color: Colors.blue);
+      return (text: premiumNotReadyText, color: AppColors.infoBlue);  // N251
     case PremiumPurchaseOutcome.failed:
       return (text: '❌ 購入できませんでした。しばらくしてからもう一度お試しください', color: AppColors.warningRed);
     case PremiumPurchaseOutcome.cancelled:
@@ -200,11 +200,11 @@ String premiumPlanLogLine(PremiumPlan plan) {
     case PremiumRestoreOutcome.restored:
       return (text: '✨ 購入を復元しました。プレミアム版をご利用いただけます', color: Colors.green);
     case PremiumRestoreOutcome.nothingToRestore:
-      return (text: 'ℹ️ 復元できる購入が見つかりませんでした', color: Colors.blue);
+      return (text: 'ℹ️ 復元できる購入が見つかりませんでした', color: AppColors.infoBlue);  // N251
     case PremiumRestoreOutcome.network:
       return (text: '⚠️ 通信できませんでした。電波のよいところでもう一度お試しください', color: Colors.orange);
     case PremiumRestoreOutcome.notConfigured:
-      return (text: premiumNotReadyText, color: Colors.blue);
+      return (text: premiumNotReadyText, color: AppColors.infoBlue);  // N251
     case PremiumRestoreOutcome.failed:
       return (text: '❌ 復元できませんでした。しばらくしてからもう一度お試しください', color: AppColors.warningRed);
     case PremiumRestoreOutcome.inProgress:

@@ -69,6 +69,10 @@ class AppColors {
   static const Color draftBannerBg = Color(0xFFE3F2FD);     // バナーの背景（薄い青）
   static const Color draftAccent = Color(0xFF0072B2);       // バナーの枠・バッジの背景（Wong 2011: Blue）
 
+  /// N251：案内の青（Wong 2011: Blue）。Colors.blue #2196F3（白い文字と 3.12:1）の代わり
+  /// - 白い文字と 5.19:1・SnackBar の文字 #F5EFF7 と 4.59:1・Card の地の上の文字として 4.70:1
+  static const Color infoBlue = Color(0xFF0072B2);
+
   // N118 2/4 2c：設定を読み込めなかったときのバナー（色だけに頼らず ⚠️ と文字も出す。文字は textPrimary）
   static const Color settingsLoadFailedBg = Color(0xFFFFF9E6);      // バナーの背景（薄い黄色）
   static const Color settingsLoadFailedAccent = Color(0xFFE69F00);  // バナーの左の線（Wong 2011: Orange）

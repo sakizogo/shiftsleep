@@ -1250,7 +1250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final messenger = ScaffoldMessenger.of(context);
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-          const SnackBar(content: Text(premiumNotReadyText), backgroundColor: Colors.blue),
+          const SnackBar(content: Text(premiumNotReadyText), backgroundColor: AppColors.infoBlue),  // N251
         );
         return;
       }

@@ -72,4 +72,20 @@ void main() {
       expect(homeNavSelectedColor.computeLuminance(), lessThan(purple.computeLuminance()));
     });
   });
+
+  group('案内の青 infoBlue（N251 2/2）', () {
+    const blue = AppColors.infoBlue;
+
+    test('白い文字と 4.5:1 以上（ボタン・選んだ側の地）', () {
+      expect(contrast(Colors.white, blue), greaterThanOrEqualTo(4.5));
+    });
+
+    test('SnackBar の文字 #F5EFF7（M3 の既定の onInverseSurface）と 4.5:1 以上', () {
+      expect(contrast(const Color(0xFFF5EFF7), blue), greaterThanOrEqualTo(4.5));
+    });
+
+    test('Card の地 #F7F2FA の上の文字として 4.5:1 以上', () {
+      expect(contrast(blue, const Color(0xFFF7F2FA)), greaterThanOrEqualTo(4.5));
+    });
+  });
 }

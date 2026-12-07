@@ -3,6 +3,7 @@
 // 出し分けは SleepProvider の値（setPremiumStatus のあと。デバッグの上書きも含む）で決める（D15 B）
 // 画面の欄の表示といつもそろえるため
 import 'package:flutter/material.dart';
+import 'package:shiftsleep/constants/colors.dart';  // N251
 
 /// プレミアムのとき
 const premiumCheckPremiumText = '✨ プレミアム版をご利用中です！';
@@ -13,5 +14,5 @@ const premiumCheckFreeText = '無料版をご利用中です。プレミアム�
 /// 確かめたあとの SnackBar の文言と色
 ({String text, Color color}) premiumCheckMessage(bool isPremium) {
   if (isPremium) return (text: premiumCheckPremiumText, color: Colors.green);
-  return (text: premiumCheckFreeText, color: Colors.blue);
+  return (text: premiumCheckFreeText, color: AppColors.infoBlue);  // N251
 }
