@@ -11,6 +11,13 @@ import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3c
 import 'package:shiftsleep/services/vacation_usage_shift.dart';  // N226 3/3
 
+/// N208：有給の「保存」の色（有給設定の［設定を保存］と同じ案内の青。白い文字と 5.19:1）
+/// - 緑（Colors.green）は白い文字と 2.78:1 で、1 型では削除の赤と見分けにくかった
+const Color vacationSaveColor = AppColors.infoBlue;
+
+/// N208：有給の「削除」の色（ゴミ箱・確認ダイアログの「削除」。ダイアログの地と 4.59:1）
+const Color vacationDeleteColor = AppColors.darkWarning;
+
 class VacationUsageScreen extends StatefulWidget {
   final String userId;
 
@@ -397,7 +404,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('削除', style: TextStyle(color: Colors.red)),
+            child: const Text('削除', style: TextStyle(color: vacationDeleteColor)),  // N208
           ),
         ],
       ),
@@ -762,7 +769,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                         onPressed: _isRecording ? null : _recordVacationUsage,  // N226 3/3：記録中は押せない
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size(double.infinity, 48),
-                          backgroundColor: Colors.green,
+                          backgroundColor: vacationSaveColor,  // N208
                         ),
                         child: const Text(
                           '💾 記録を保存',
@@ -897,8 +904,9 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
                       ],
                     ),
                     trailing: IconButton(
+                      tooltip: '削除',  // N208
                       icon: const Icon(Icons.delete_outline,
-                          color: Colors.red),
+                          color: vacationDeleteColor),  // N208
                       onPressed: () =>
                           _deleteVacationUsage(usage),
                     ),
