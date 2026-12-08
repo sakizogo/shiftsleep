@@ -117,13 +117,18 @@ bool showVacationStatsDetails(VacationLoadState state) => state == VacationLoadS
     hiredDate: settings?.hiredDate,
     annualDaysText: settings?.annualDays.toString(),
     carriedOverText:
-        carriedOverDays > 0 && !carryOverExpired ? carriedOverDays.toStringAsFixed(0) : '',
+        carriedOverDays > 0 && !carryOverExpired ? _carriedOverFieldText(carriedOverDays) : '',
     carriedOverBaseDate:
         carryOver != null && hasCarryOverTarget && !carryOverExpired ? carryOver.baseDate : null,
     firstAccrualDateText:
         firstAccrualDate == null ? null : DateFormat('yyyy年M月d日').format(firstAccrualDate),
   );
 }
+
+/// N253：持ち越しの欄の文字（整数なら「5」、小数なら「2.5」。D3）
+/// 0.5 刻みでない昔の値（2.3 など）も丸めずに出す（保存は入口ではじく）
+String _carriedOverFieldText(double days) =>
+    days.isFinite && days == days.truncateToDouble() ? days.toInt().toString() : days.toString();
 
 /// 有給設定画面に未保存の変更があるか（N165 3b。D2-A：あれば［⚡ 付与スケジュールを自動生成］は合わせ直さない）
 /// loaded は読み込んだときの vacationFormValues の結果、current は今の入力欄の値

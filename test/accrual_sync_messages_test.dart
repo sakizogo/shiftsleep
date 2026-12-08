@@ -89,6 +89,28 @@ void main() {
       );
     });
 
+    test('W2c. 持ち越しが 2.5 日・0.5 日 → 「持ち越し 2.5日」「持ち越し 0.5日」（N253：切り捨てない）', () {
+      expect(
+        accrualSyncWarningLines(impact: impact(carryOverTargetLost: true), firstAccrualDate: first, carriedOverDays: 2.5),
+        ['⚠️ 持ち越し 2.5日の対象の付与がなくなり、残りに数えられなくなります'],
+      );
+      expect(
+        accrualSyncWarningLines(
+          impact: impact(
+            carryOverExpiryBefore: DateTime(2027, 9, 30, 23, 59, 59, 999),
+            carryOverExpiryAfter: DateTime(2026, 11, 19, 23, 59, 59, 999),
+          ),
+          firstAccrualDate: first,
+          carriedOverDays: 2.5,
+        ),
+        ['⚠️ 持ち越し 2.5日の失効日が 2027年9月30日 → 2026年11月19日 に早まります。必要なら持ち越しの日数を見直してください'],
+      );
+      expect(
+        accrualSyncWarningLines(impact: impact(carryOverTargetLost: true), firstAccrualDate: first, carriedOverDays: 0.5),
+        ['⚠️ 持ち越し 0.5日の対象の付与がなくなり、残りに数えられなくなります'],
+      );
+    });
+
     test('W3. 初回付与日より前の使用がある → 件数・日数（ほかに入らなくなる分はなし）', () {
       expect(
         accrualSyncWarningLines(
