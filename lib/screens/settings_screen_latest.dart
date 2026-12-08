@@ -18,6 +18,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/daily_wake_toggle.dart';  // N147
 import 'package:shiftsleep/services/next_shift.dart';  // N180 3/3
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
+import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/premium_service.dart';
 import 'package:shiftsleep/services/settings_load_state.dart';  // N118 2/4 2c
 import 'package:shiftsleep/providers/sleep_provider.dart';
@@ -499,12 +500,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           debugPrint('❌ [Settings] アラームOFF：シフトを読めませんでした: $e');
           shiftsReadFailed = true;
         }
+        // N257 5/5（D9）：false（取り消しの失敗）も ⚠️ にする（対象なしは true）
+        var cancelFailedDays = 0;
         for (final date in targetDates) {
-          await AlarmService.cancelMainAlarm(date);
-          await AlarmService.cancelPreAlarm(date);
+          final mainCancelled = await AlarmService.cancelMainAlarm(date);
+          final preCancelled = await AlarmService.cancelPreAlarm(date);
+          if (!mainCancelled || !preCancelled) cancelFailedDays++;
         }
-        print('🔕 [Settings] アラームOFF: ${targetDates.length}日分の main / pre をキャンセルしました');
-        dailyCancelFailed = shiftsReadFailed;
+        print('🔕 [Settings] アラームOFF: ${targetDates.length}日分の main / pre をキャンセルしました（失敗 $cancelFailedDays日）');
+        dailyCancelFailed = shiftsReadFailed || cancelFailedDays > 0;
       } catch (e) {
         print('❌ [Settings] アラームOFF時のキャンセルエラー: $e');
         dailyCancelFailed = true;  // N181：途中で止まったら ⚠️ を出す
@@ -1685,15 +1689,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return (action: action, count: 0, errorCode: null, readFailed: true);
     }
 
-    var cancelFailed = false;
-    for (final date in cancelDates) {
-      try {
-        await AlarmService.cancelPreAlarm(date);
-      } catch (e) {
-        debugPrint('❌ [Settings] 分数の変更：pre を取り消せませんでした ($date): $e');
-        cancelFailed = true;
-      }
-    }
+    // N257 5/5（N237）：false（取り消しの失敗）も例外も数える（1 日失敗しても最後まで続ける）
+    final cancelFailedDays = await cancelPreAlarmsCountingFailures(cancelDates, AlarmService.cancelPreAlarm);
+    final cancelFailed = cancelFailedDays > 0;
+    if (cancelFailed) debugPrint('❌ [Settings] 分数の変更：pre を $cancelFailedDays日分 取り消せませんでした');
     debugPrint('🔕 [Settings] 分数の変更（$oldMinutes→$newMinutes分）：pre を ${cancelDates.length}日分 取り消しました（失敗あり: $cancelFailed）');
 
     if (action == PreMinutesAction.cancelOnly) {

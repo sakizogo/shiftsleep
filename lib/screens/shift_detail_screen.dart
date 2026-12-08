@@ -8,6 +8,7 @@ import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
+import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/shift_draft.dart';  // N140
 import 'shift_management_screen.dart';
 
@@ -727,15 +728,9 @@ const SizedBox(height: AppDimensions.paddingLarge),
     String? alarmErrorCode;  // ✅ Step2-2: 取り消し・登録の失敗を記録（EXACT_ALARM_DENIED を優先）
 
     // ✅ H3: pre だけを取り消す（main＝起床アラームは残す）。1 日失敗しても最後まで続ける
-    for (final date in plan.cancel) {
-      try {
-        await AlarmService.cancelPreAlarm(date);
-      } catch (e) {
-        debugPrint('Error cancelling pre alarm ($date): $e');
-        if (alarmErrorCode != 'EXACT_ALARM_DENIED') alarmErrorCode = 'SCHEDULE_FAILED';
-      }
-    }
-    print('🔕 古いシフトの出勤前アラーム（pre）を取り消し: ${plan.cancel.length}件');
+    // N257 5/5（N237）：false（取り消しの失敗）も例外も数え、登録の ⚠️ とは別の ⚠️ で知らせる
+    final preCancelFailedDays = await cancelPreAlarmsCountingFailures(plan.cancel, AlarmService.cancelPreAlarm);
+    print('🔕 古いシフトの出勤前アラーム（pre）を取り消し: ${plan.cancel.length}件（失敗 $preCancelFailedDays件）');
 
     // ✅ ========== Phase 3.2 追加: アラームをスケジュール ==========
     print('⏰ アラームスケジュール開始...');
@@ -784,6 +779,16 @@ const SizedBox(height: AppDimensions.paddingLarge),
       messenger.showSnackBar(
         SnackBar(
           content: Text(alarmError),
+          backgroundColor: Colors.orange,
+          duration: const Duration(seconds: 6),
+        ),
+      );
+    }
+    // N257 5/5（N237）：取り消せなかった pre があれば、前を消さずに続けて出す
+    if (preCancelFailedDays > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(preCancelFailedText(preCancelFailedDays)),
           backgroundColor: Colors.orange,
           duration: const Duration(seconds: 6),
         ),
