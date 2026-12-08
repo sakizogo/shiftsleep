@@ -149,6 +149,59 @@ void main() {
       );
       expect(form.firstAccrualDateText, isNull);
     });
+
+    // N253：持ち越しの欄の文字（整数なら「5」、小数なら「2.5」。D3・B2）
+    group('N253：持ち越しの欄の文字', () {
+      String textFor(double days) => vacationFormValues(
+            settings: _settings(),
+            carriedOverDays: days,
+            carryOver: CarryOver(baseDate: DateTime(2025, 10, 1), days: days),
+            hasCarryOverTarget: true,
+            carryOverExpired: false,
+            firstAccrualDate: null,
+          ).carriedOverText;
+
+      test('2.5 →「2.5」（丸めて「3」にしない）', () {
+        expect(textFor(2.5), '2.5');
+      });
+      test('0.5 →「0.5」', () {
+        expect(textFor(0.5), '0.5');
+      });
+      test('5.0 →「5」', () {
+        expect(textFor(5.0), '5');
+      });
+      test('2.0 →「2」', () {
+        expect(textFor(2.0), '2');
+      });
+      test('0 →「」（今と同じ）', () {
+        expect(textFor(0.0), '');
+      });
+      test('0.5 刻みでない昔の値 2.3 →「2.3」（丸めない。保存は入口ではじく）', () {
+        expect(textFor(2.3), '2.3');
+      });
+      test('2.5 で読み込み、欄が「2.5」のままなら未保存の変更なし', () {
+        final loaded = vacationFormValues(
+          settings: _settings(),
+          carriedOverDays: 2.5,
+          carryOver: CarryOver(baseDate: DateTime(2025, 10, 1), days: 2.5),
+          hasCarryOverTarget: true,
+          carryOverExpired: false,
+          firstAccrualDate: null,
+        );
+        expect(
+          hasUnsavedVacationChanges(
+            loaded: loaded,
+            current: (
+              hiredDate: DateTime(2024, 4, 1),
+              annualDaysText: '11',
+              carriedOverText: '2.5',
+              firstAccrualDateText: '',
+            ),
+          ),
+          isFalse,
+        );
+      });
+    });
   });
 
   // ========== N118 3/4 3c：有給使用画面 ==========

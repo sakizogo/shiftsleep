@@ -5,6 +5,7 @@ import 'package:shiftsleep/models/vacation_model.dart';
 import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3b
 import 'package:shiftsleep/services/accrual_sync_messages.dart';  // N165 2b
+import 'package:shiftsleep/services/carried_over_days_input.dart';  // N253
 
 class VacationSettingsScreen extends StatefulWidget {
   final String userId;
@@ -251,7 +252,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
     try {
       final ({
         DateTime firstAccrualDate,
-        int carriedOverDays,
+        double carriedOverDays,
         AccrualSyncPlan plan,
         AccrualSyncImpact impact,
       })? preview;
@@ -345,10 +346,15 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
     }
 
     // ========== Week 13 追加: 持ち越し有休数を取得 ==========
-    final carriedOverDays = int.tryParse(_carriedOverDaysController.text) ?? 0;
-    if (carriedOverDays < 0) {
+    // N253：0.5 日単位・0 以上だけ受ける（全角・「。」は直す。読めなければ保存しない・D6）
+    final carriedOverDays = parseCarriedOverDays(_carriedOverDaysController.text);
+    if (carriedOverDays == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ 持ち越し有休数は0以上の整数を入力してください')),
+        const SnackBar(
+          content: Text(carriedOverDaysInvalidMessage),
+          backgroundColor: AppColors.warningRed,
+          duration: Duration(seconds: 4),
+        ),
       );
       return;
     }
@@ -476,7 +482,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
     required DateTime firstAccrualDate,
     required AccrualSyncPlan plan,
     required AccrualSyncImpact impact,
-    required int carriedOverDays,
+    required double carriedOverDays,
   }) {
     final warnings = accrualSyncWarningLines(
       impact: impact,
@@ -859,10 +865,10 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                     // ========== Week 13 追加: 持ち越し有休数入力欄 ==========
                      TextField(
                       controller: _carriedOverDaysController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),  // N253
                       decoration: InputDecoration(
                         labelText: '前年度持ち越し有休数（日）',
-                        hintText: '例: 5',
+                        hintText: '例: 5 または 2.5',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -871,7 +877,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
                     ),
                     const SizedBox(height: 8.0),
                     Text(
-                      '※ 前年度から持ち越した有休がある場合は入力してください。\n入力しない場合は持ち越し有休は 0 日として計算されます。'
+                      '※ 前年度から持ち越した有休がある場合は、0.5 日（半休）単位で入力してください。\n入力しない場合は持ち越し有休は 0 日として計算されます。'
                       '${_carriedOverBaseDate != null ? '\nいまの持ち越しは ${DateFormat('yyyy/M/d').format(_carriedOverBaseDate!)} 時点の日数です。' : ''}',
                       style: TextStyle(
                         fontSize: 12,

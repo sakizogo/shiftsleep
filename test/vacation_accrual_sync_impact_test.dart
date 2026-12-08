@@ -39,8 +39,8 @@ AccrualSyncImpact impactFor({
   required List<VacationAccrual> existing,
   required DateTime newFirstAccrualDate,
   List<VacationUsage> usages = const [],
-  int carriedOverDays = 5,
-  int storedDays = 5,
+  double carriedOverDays = 5,
+  double storedDays = 5,
   DateTime? storedBaseDate,
 }) {
   final plan = VacationRepository.planAccrualSync(
@@ -62,7 +62,7 @@ AccrualSyncImpact impactFor({
 void main() {
   group('decideCarriedOverBaseDate', () {
     test('D1. 日数が 0 以下 → null（DB に基準日があっても）', () {
-      for (final days in [0, -1]) {
+      for (final days in <double>[0, -1]) {
         expect(
           VacationRepository.decideCarriedOverBaseDate(
             carriedOverDays: days,
@@ -238,7 +238,7 @@ void main() {
       required List<VacationAccrual> existing,
       required DateTime savedFirstAccrualDate,
       List<VacationUsage> usages = const [],
-      int storedDays = 5,
+      double storedDays = 5,
       required DateTime? storedBaseDate,
       bool keepStoredCarryOver = true,
       bool countUsagesBeforeFirst = false,
@@ -644,7 +644,7 @@ void main() {
     /// 23:59:59.999 つきの失効日（VacationAccrual.calculateExpiryDate と同じ形）
     DateTime expiry(int year, int month, int day) => DateTime(year, month, day, 23, 59, 59, 999);
 
-    List<String> warningsFor(AccrualSyncImpact impact, DateTime newFirst, {int carriedOverDays = 5}) =>
+    List<String> warningsFor(AccrualSyncImpact impact, DateTime newFirst, {double carriedOverDays = 5}) =>
         accrualSyncWarningLines(impact: impact, firstAccrualDate: newFirst, carriedOverDays: carriedOverDays);
 
     test('X1. 今日を越えて遅らせる（10/1 → 11/20）→ 持ち越しが 2024/11/20 の付与に替わり、失効日が早まる', () {
@@ -763,5 +763,80 @@ void main() {
       VacationRepository.accrualsUntil(first, DateTime.now()),
       VacationRepository.accrualsUntilToday(first),
     );
+  });
+
+  // N253：持ち越しを 0.5 日単位で扱う（切り捨てない）
+  group('N253：0.5 日単位の持ち越し', () {
+    test('H1. 2.5 を保存し直しても、基準日はそのまま（B3）', () {
+      expect(
+        VacationRepository.decideCarriedOverBaseDate(
+          carriedOverDays: 2.5,
+          storedDays: 2.5,
+          storedBaseDate: DateTime(2026, 10, 1),
+          accruals: existingFrom20241001(),
+          firstAccrualDate: DateTime(2024, 10, 2),
+          today: today,
+        ),
+        DateTime(2026, 10, 1),
+      );
+    });
+
+    test('H2. 2.5 と 2.0 は違う日数として、基準日を決め直す（切り捨てて同じとみなさない）', () {
+      // H1 と同じ組み立て（同じ日数なら 2026/10/1 のまま）。違う日数なら初回付与日 2024/10/2 から計算した 2026/10/2
+      for (final (input, stored) in [(2.5, 2.0), (2.0, 2.5)]) {
+        expect(
+          VacationRepository.decideCarriedOverBaseDate(
+            carriedOverDays: input,
+            storedDays: stored,
+            storedBaseDate: DateTime(2026, 10, 1),
+            accruals: existingFrom20241001(),
+            firstAccrualDate: DateTime(2024, 10, 2),
+            today: today,
+          ),
+          DateTime(2026, 10, 2),
+          reason: '入力 $input・DB $stored',
+        );
+      }
+    });
+
+    /// 基準日 2026/10/1・2.5 日（対象は 2025/10/1 の付与）。2026/10/5 から 1 日ずつ 15 日使う
+    /// 使える付与は 2.5 日 ＋ 12 日 ＝ 14.5 日なので、0.5 日がどの付与にも入らない（2 に切り捨てると 1.0 日）
+    final usages15 = [for (int d = 5; d < 20; d++) usage(2026, 10, d)];
+
+    test('H3. 保存の確認（previewFirstAccrualDateChange と同じ流れ）でも 2.5 のまま計算する（B4）', () {
+      final impact = impactFor(
+        existing: existingFrom20241001(),
+        newFirstAccrualDate: DateTime(2024, 10, 1),
+        usages: usages15,
+        carriedOverDays: 2.5,
+        storedDays: 2.5,
+        storedBaseDate: DateTime(2026, 10, 1),
+      );
+      expect(impact.unallocatedBefore, 0.5);
+      expect(impact.unallocatedAfter, 0.5);
+      expect(impact.carryOverTargetLost, isFalse);
+    });
+
+    test('H4. ［⚡］の確認（previewResyncWithSavedSettings と同じ流れ）でも 2.5 のまま計算する（B5）', () {
+      final first = DateTime(2024, 10, 1);
+      final existing = existingFrom20241001();
+      final impact = VacationRepository.evaluateAccrualSync(
+        existing: existing,
+        plan: VacationRepository.planAccrualSync(
+          existing: existing,
+          schedule: VacationRepository.accrualsUntil(first, today),
+        ),
+        usages: usages15,
+        carriedOverDays: 2.5,
+        storedDays: 2.5,
+        storedBaseDate: DateTime(2026, 10, 1),
+        firstAccrualDate: first,
+        today: today,
+        keepStoredCarryOver: true,
+        countUsagesBeforeFirst: false,
+      );
+      expect(impact.unallocatedBefore, 0.5);
+      expect(impact.unallocatedAfter, 0.5);
+    });
   });
 }
