@@ -236,6 +236,14 @@ void main() {
       });
     });
 
+    test('持ち越し 2.5 日を書き出して読み込むと、2.5 のまま戻る（N253）', () {
+      final rows = _dbRows();
+      rows['app_settings']![0]['carried_over_days'] = 2.5;
+      final payload = _ok(parseTransferBytes(utf8.encode(_export(tables: rows))));
+      expect(payload.tables['app_settings']![0]['carried_over_days'], 2.5);
+      expect(payload.tables['app_settings']![0]['carried_over_days'], isA<double>());
+    });
+
     test('日本語と絵文字が崩れない', () {
       final payload = _ok(parseTransferBytes(utf8.encode(_export())));
       expect(payload.tables['shift_patterns']![0]['pattern_name'], '日勤');
@@ -418,20 +426,40 @@ void main() {
       expect(_error(_parseEdited((j) => _row(j, 'vacation_usage')['days_used'] = '0.5')), TransferFileError.invalidData);
     });
 
-    test('N249：carried_over_days は整数の列（2.5 は invalidData・2.0 は 2 として受ける）', () {
-      expect(_error(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = 2.5)), TransferFileError.invalidData);
-      final payload = _ok(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = 2.0));
-      expect(payload.tables['app_settings']![0]['carried_over_days'], 2);
-      expect(payload.tables['app_settings']![0]['carried_over_days'], isA<int>());
+    test('N253：carried_over_days は 0.5 日単位の列（2.5・2.0・3 は受け、2.3・-0.5 などは invalidData）', () {
+      Object? carriedOver(Object? value) => _ok(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = value))
+          .tables['app_settings']![0]['carried_over_days'];
+      expect(carriedOver(2.5), 2.5);
+      expect(carriedOver(2.5), isA<double>());
+      expect(carriedOver(2.0), 2);
+      expect(carriedOver(2.0), isA<int>());
+      expect(carriedOver(3), 3);
+      expect(carriedOver(3), isA<int>());
+      expect(carriedOver(0.5), 0.5);
+      expect(carriedOver(0), 0);
+      for (final value in <Object>[2.3, 2.25, -0.5, -1, '2.5', true]) {
+        expect(
+          _error(_parseEdited((j) => _row(j, 'app_settings')['carried_over_days'] = value)),
+          TransferFileError.invalidData,
+          reason: '$value',
+        );
+      }
     });
 
-    test('N249：carried_over_days を整数にしても、days_granted の 10.5 はこれまでどおり受ける', () {
+    test('N253：carried_over_days を 0.5 日単位にしても、days_granted・days_used はこれまでどおり（D7）', () {
       final payload = _ok(_parseEdited((j) {
         _row(j, 'vacation_accruals')['days_granted'] = 10.5;
-        _row(j, 'app_settings')['carried_over_days'] = 3;
+        _row(j, 'app_settings')['carried_over_days'] = 2.5;
       }));
       expect(payload.tables['vacation_accruals']![0]['days_granted'], 10.5);
-      expect(payload.tables['app_settings']![0]['carried_over_days'], 3);
+      expect(payload.tables['app_settings']![0]['carried_over_days'], 2.5);
+      // number のままなので、0.5 刻みでない値も今までどおり受ける
+      final odd = _ok(_parseEdited((j) {
+        _row(j, 'vacation_accruals')['days_granted'] = 10.3;
+        _row(j, 'vacation_usage')['days_used'] = 0.3;
+      }));
+      expect(odd.tables['vacation_accruals']![0]['days_granted'], 10.3);
+      expect(odd.tables['vacation_usage']![0]['days_used'], 0.3);
     });
 
     test('日時の列が読めなければ invalidData（日付だけの形は読める）', () {

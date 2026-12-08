@@ -49,6 +49,9 @@ enum TransferColumnType {
 
   /// num（REAL の列と、INTEGER の列でも小数が入りうる列）
   number,
+
+  /// num の 0.5 刻み・0 以上（持ち越しの日数。N253）。整数の値は int、それ以外は double にする
+  halfDay,
 }
 
 /// 移す列
@@ -77,6 +80,10 @@ class TransferColumn {
 
   const TransferColumn.number(this.name, {this.nullable = false, this.defaultValue})
       : type = TransferColumnType.number,
+        isDateTime = false;
+
+  const TransferColumn.halfDay(this.name, {this.nullable = false, this.defaultValue})
+      : type = TransferColumnType.halfDay,
         isDateTime = false;
 }
 
@@ -173,7 +180,7 @@ const List<TransferTable> transferTables = [
     TransferColumn.text('wake_up_time', nullable: true, defaultValue: '07:00'),
     TransferColumn.text('selected_alarm_sound', nullable: true, defaultValue: 'default'),
     TransferColumn.integer('advice_promo_visible', nullable: true, defaultValue: 1),
-    TransferColumn.integer('carried_over_days', nullable: true, defaultValue: 0),  // N249：小数ははじく（欄・保存は整数だけ）
+    TransferColumn.halfDay('carried_over_days', nullable: true, defaultValue: 0),  // N253：0.5 日単位・0 以上だけ受ける（N249 の整数だけから広げた）
     TransferColumn.dateTime('first_accrual_date', nullable: true),
     TransferColumn.dateTime('carried_over_base_date', nullable: true),
     TransferColumn.dateTime('created_at'),
@@ -496,6 +503,10 @@ Object? _parseCell(TransferColumn column, Map<dynamic, dynamic> raw, String wher
     case TransferColumnType.number:
       if (value is! num || !value.isFinite) throw _Reject(TransferFileError.invalidData, '$at の型が違います');
       return value;
+    case TransferColumnType.halfDay:
+      final asHalfDay = _asHalfDay(value);
+      if (asHalfDay == null) throw _Reject(TransferFileError.invalidData, '$at が 0.5 日単位・0 以上の数ではありません');
+      return asHalfDay;
   }
 }
 
@@ -525,6 +536,13 @@ int? _asInt(Object? value) {
   if (value is int) return value;
   if (value is double && value.isFinite && value == value.truncateToDouble()) return value.toInt();
   return null;
+}
+
+/// 0 以上で 0.5 刻みの数（N253）。整数の値は int（2.0 → 2）、それ以外は double（2.5）。合わなければ null
+num? _asHalfDay(Object? value) {
+  if (value is! num || !value.isFinite || value < 0) return null;
+  if (value * 2 != (value * 2).roundToDouble()) return null;
+  return _asInt(value) ?? value.toDouble();
 }
 
 /// 件数（確認のダイアログ・書き出しの知らせ用）
