@@ -329,7 +329,8 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
         ),
         
         // ========== Week 27 修正：有給消滅予定カード（黄色警告系）==========
-        if (showDetails && _nextExpiringAccrual != null)
+        // N254：消える日数が 0 なら出さない（読み込めたときだけ出すのは今までどおり）
+        if (showDetails && showExpiringCard(_nextExpiringAccrual))
           Padding(
             padding: const EdgeInsets.only(top: 12.0),
             child: Card(
@@ -363,7 +364,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_nextExpiringAccrual!['expiryMonth']}月${_nextExpiringAccrual!['expiryDay']}日までに有休${(_nextExpiringAccrual!['daysRemaining'] as double).toStringAsFixed(1)}日が消滅します',
+                            '${_nextExpiringAccrual!['expiryMonth']}月${_nextExpiringAccrual!['expiryDay']}日までに有休${(_nextExpiringAccrual!['daysRemaining'] as num).toStringAsFixed(1)}日が消滅します',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,

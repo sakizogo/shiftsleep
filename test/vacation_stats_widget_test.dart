@@ -29,6 +29,7 @@ class FakeVacationRepository implements VacationRepository {
   List<VacationUsage> usages;
   bool fail = false;
   Completer<void>? hold;  // 完了するまで読み込み中のまま
+  Map<String, dynamic>? nextExpiring;  // N254：getNextExpiringAccrual が返す値（既定は消滅予定なし）
 
   int rangeCalls = 0;
   ({DateTime start, DateTime end})? lastRange;
@@ -59,7 +60,7 @@ class FakeVacationRepository implements VacationRepository {
       const VacationBalance(accruals: [], unallocatedDays: 0);
 
   @override
-  Future<Map<String, dynamic>?> getNextExpiringAccrual(String userId) async => null;
+  Future<Map<String, dynamic>?> getNextExpiringAccrual(String userId) async => nextExpiring;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -107,6 +108,9 @@ Future<void> pumpCard(
   ));
   if (settle) await tester.pumpAndSettle();
 }
+
+/// N254：getNextExpiringAccrual の Map（カードが使うキーだけ）
+Map<String, dynamic> expiring(double days) => {'expiryMonth': 9, 'expiryDay': 30, 'daysRemaining': days};
 
 Finder linkText() => find.text(vacationUsageListLinkText);
 Finder linkIcon() => find.byIcon(Icons.chevron_right);  // N236
@@ -278,6 +282,42 @@ void main() {
       await tester.tap(linkText());
       await tester.pumpAndSettle();
       expect(sheet(), findsOneWidget);
+    });
+  });
+
+  group('N254：有給消滅予定のカード', () {
+    testWidgets('16. 消える日数が 0.0 → カードを出さない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..nextExpiring = expiring(0.0);
+      await pumpCard(tester, repo);
+      expect(find.text('有給消滅予定'), findsNothing);
+      expect(find.textContaining('消滅します'), findsNothing);
+    });
+
+    testWidgets('17. 6.0 → 「有休6.0日が消滅します」と出る', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..nextExpiring = expiring(6.0);
+      await pumpCard(tester, repo);
+      expect(find.text('有給消滅予定'), findsOneWidget);
+      expect(find.text('9月30日までに有休6.0日が消滅します'), findsOneWidget);
+    });
+
+    testWidgets('18. 読み込みに失敗したとき → 6.0 でも出さない', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..nextExpiring = expiring(6.0)
+        ..fail = true;
+      await pumpCard(tester, repo);
+      expect(find.text(vacationStatsLoadFailedText), findsOneWidget);
+      expect(find.text('有給消滅予定'), findsNothing);
+      expect(find.textContaining('消滅します'), findsNothing);
+    });
+
+    testWidgets('19. 0.5 → 「有休0.5日が消滅します」と出る（N89 とそろえる）', (tester) async {
+      final repo = FakeVacationRepository(fiscalYear: _current, firstAccrualDate: _first, usages: sampleUsages())
+        ..nextExpiring = expiring(0.5);
+      await pumpCard(tester, repo);
+      expect(find.text('有給消滅予定'), findsOneWidget);
+      expect(find.text('9月30日までに有休0.5日が消滅します'), findsOneWidget);
     });
   });
 
