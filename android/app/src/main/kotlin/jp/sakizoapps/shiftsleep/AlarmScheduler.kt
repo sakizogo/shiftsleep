@@ -94,7 +94,8 @@ object AlarmScheduler {
             if (pendingIntent == null) {
                 Log.d("AlarmScheduler", "ℹ️ キャンセル対象なし（ID: $alarmId）")
                 // ✅ H2 Step 3: 予約の保存（対象なしでも保存分は削除）
-                remove(context, alarmId)
+                // N257 1/5（N238）：控えから消せなかったら失敗（null）にする（起動時に生き返らせないため）
+                if (!remove(context, alarmId)) return null
                 return false
             }
 
@@ -102,7 +103,8 @@ object AlarmScheduler {
             pendingIntent.cancel()
             Log.d("AlarmScheduler", "✅ AlarmManager キャンセル完了（ID: $alarmId）")
             // ✅ H2 Step 3: 予約の保存（取消に成功したら保存分を削除）
-            remove(context, alarmId)
+            // N257 1/5（N238）：AlarmManager から取り消せても、控えから消せなかったら失敗（null）にする
+            if (!remove(context, alarmId)) return null
             return true
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "❌ cancelAlarmWithAlarmManager エラー: ${e.message}")
@@ -266,14 +268,22 @@ object AlarmScheduler {
     }
 
     // ✅ H2 Step 3: 予約の保存（保存済みの予約を1件削除。Step 4 でも使用）
-    fun remove(context: Context, alarmId: Int) {
+    // N257 1/5（N238）：apply ではなく commit でディスクに書き終えてから戻る
+    // （取り消した直後にプロセスが落ちても控えに残さず、起動・再起動の restoreAll で予約を戻さないため）
+    // 戻り値 true=書けた / false=書けなかった（commit が false・例外）
+    fun remove(context: Context, alarmId: Int): Boolean {
         try {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val committed = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .remove(KEY_PREFIX + alarmId)
-                .apply()
+                .commit()
+            if (!committed) {
+                Log.e("AlarmScheduler", "❌ 保存済みアラームの削除を書き込めませんでした（ID: $alarmId）")
+            }
+            return committed
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "❌ 保存済みアラームの削除エラー（ID: $alarmId）: ${e.message}")
+            return false
         }
     }
 
