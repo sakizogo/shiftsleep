@@ -100,6 +100,23 @@ bool showExpiringCard(Map<String, dynamic>? next) {
   return days is num && days > 0;
 }
 
+/// N255：有給消滅予定のカードの文言（例：2027年9月30日までに有休6.0日が消滅します（あと 302 日））
+/// - 年は Map の expiryDate（'2027-09-30'）から読む。日数は年・月・日だけで数える（today の時刻は見ない）
+/// - 失効日の当日は「（本日まで）」（N90 の「本日が有給を使える最後の日です」とそろえる）
+/// - expiryDate がない・読めない・daysRemaining が数でない・失効日を過ぎている → null（カードを出さない）
+String? expiringCardText(Map<String, dynamic>? next, DateTime today) {
+  final dateText = next?['expiryDate'];
+  final days = next?['daysRemaining'];
+  if (dateText is! String || days is! num) return null;
+  final parsed = DateTime.tryParse(dateText);
+  if (parsed == null) return null;
+  final expiry = DateTime(parsed.year, parsed.month, parsed.day);
+  final left = expiry.difference(DateTime(today.year, today.month, today.day)).inDays;
+  if (left < 0) return null;
+  final untilText = left == 0 ? '（本日まで）' : '（あと $left 日）';
+  return '${parsed.year}年${parsed.month}月${parsed.day}日までに有休${vacationDaysText(days)}が消滅します$untilText';
+}
+
 /// 読んだ値から入力欄に入れる値を作る
 /// - hiredDate・annualDaysText：vacation_settings の行があるときだけ。行がなければ null（欄はそのまま）
 /// - carriedOverText：行がなくても入れる（P8：空のまま保存して持ち越しを 0 にしない）

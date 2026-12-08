@@ -231,6 +231,68 @@ void main() {
     });
   });
 
+  // N255：有給消滅予定のカードの文言（年と「あと ○ 日」。日数は年・月・日だけで数える）
+  group('expiringCardText', () {
+    Map<String, dynamic> next(Object? expiryDate, Object? days) => {'expiryDate': expiryDate, 'daysRemaining': days};
+
+    test('年をまたぐ → 「2027年9月30日までに…（あと 302 日）」', () {
+      expect(
+        expiringCardText(next('2027-09-30', 6.0), DateTime(2026, 12, 2, 9, 0)),
+        '2027年9月30日までに有休6.0日が消滅します（あと 302 日）',
+      );
+    });
+    test('同じ年 → 「（あと 90 日）」', () {
+      expect(
+        expiringCardText(next('2027-09-30', 6.0), DateTime(2027, 7, 2)),
+        '2027年9月30日までに有休6.0日が消滅します（あと 90 日）',
+      );
+    });
+    test('前日の夜 → 「（あと 1 日）」（時刻は見ない）', () {
+      expect(
+        expiringCardText(next('2027-09-30', 6.0), DateTime(2027, 9, 29, 23, 59)),
+        '2027年9月30日までに有休6.0日が消滅します（あと 1 日）',
+      );
+    });
+    test('当日（朝・夜とも）→ 「（本日まで）」', () {
+      for (final today in [DateTime(2027, 9, 30, 0, 0), DateTime(2027, 9, 30, 23, 59)]) {
+        expect(
+          expiringCardText(next('2027-09-30', 6.0), today),
+          '2027年9月30日までに有休6.0日が消滅します（本日まで）',
+          reason: '$today',
+        );
+      }
+    });
+    test('2 年先（初めての付与の年。2028 年のうるう日を含む）→ 「（あと 729 日）」', () {
+      expect(
+        expiringCardText(next('2028-09-30', 10.0), DateTime(2026, 10, 2)),
+        '2028年9月30日までに有休10.0日が消滅します（あと 729 日）',
+      );
+    });
+    test('0.5 日・int の 6 → 「有休0.5日」「有休6.0日」', () {
+      final today = DateTime(2026, 12, 2);
+      expect(expiringCardText(next('2027-09-30', 0.5), today), '2027年9月30日までに有休0.5日が消滅します（あと 302 日）');
+      expect(expiringCardText(next('2027-09-30', 6), today), '2027年9月30日までに有休6.0日が消滅します（あと 302 日）');
+    });
+    test('時刻つきの文字 → 年・月・日だけ使う', () {
+      expect(
+        expiringCardText(next('2027-09-30T23:59:59.999', 6.0), DateTime(2026, 12, 2)),
+        '2027年9月30日までに有休6.0日が消滅します（あと 302 日）',
+      );
+    });
+    test('失効日を過ぎている → null', () {
+      expect(expiringCardText(next('2027-09-30', 6.0), DateTime(2027, 10, 1)), isNull);
+    });
+    test('ない・読めない → null（カードを出さない）', () {
+      final today = DateTime(2026, 12, 2);
+      expect(expiringCardText(null, today), isNull);
+      expect(expiringCardText({}, today), isNull);
+      expect(expiringCardText({'daysRemaining': 6.0}, today), isNull);
+      expect(expiringCardText(next('2027/09/30', 6.0), today), isNull);
+      expect(expiringCardText(next(20270930, 6.0), today), isNull);
+      expect(expiringCardText({'expiryDate': '2027-09-30'}, today), isNull);
+    });
+  });
+
   // ========== N118 3/4 3c：有給使用画面 ==========
 
   group('canAddVacationUsage', () {

@@ -179,6 +179,10 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
     // N118 3/4 3d：失敗中は数字を「—」に（null を渡す）、内訳・消滅予定は出さない
     final loaded = _loadState == VacationLoadState.loaded;
     final showDetails = showVacationStatsDetails(_loadState);
+    // N255：年と「あと ○ 日」を出す（今日はウィジェットの clock から。読めなければカードを出さない）
+    final expiringText = showDetails && showExpiringCard(_nextExpiringAccrual)
+        ? expiringCardText(_nextExpiringAccrual, (widget.clock ?? DateTime.now)())
+        : null;
 
     return Column(
       children: [
@@ -330,7 +334,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
         
         // ========== Week 27 修正：有給消滅予定カード（黄色警告系）==========
         // N254：消える日数が 0 なら出さない（読み込めたときだけ出すのは今までどおり）
-        if (showDetails && showExpiringCard(_nextExpiringAccrual))
+        if (expiringText != null)
           Padding(
             padding: const EdgeInsets.only(top: 12.0),
             child: Card(
@@ -364,7 +368,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_nextExpiringAccrual!['expiryMonth']}月${_nextExpiringAccrual!['expiryDay']}日までに有休${(_nextExpiringAccrual!['daysRemaining'] as num).toStringAsFixed(1)}日が消滅します',
+                            expiringText,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
