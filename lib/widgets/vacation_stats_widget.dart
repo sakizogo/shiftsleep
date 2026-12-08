@@ -179,6 +179,13 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
     // N118 3/4 3d：失敗中は数字を「—」に（null を渡す）、内訳・消滅予定は出さない
     final loaded = _loadState == VacationLoadState.loaded;
     final showDetails = showVacationStatsDetails(_loadState);
+    // N255：年と「あと ○ 日」を出す（今日はウィジェットの clock から。読めなければカードを出さない）
+    // 失効まで 90 日以内はカード、それより先は統計カードの中の控えめな 1 行（どちらか片方だけ）
+    final today = (widget.clock ?? DateTime.now)();
+    final expiringText = showDetails && showExpiringCard(_nextExpiringAccrual, today)
+        ? expiringCardText(_nextExpiringAccrual, today)
+        : null;
+    final expiryNoteText = showDetails ? nextExpiryNoteText(_nextExpiringAccrual, today) : null;
 
     return Column(
       children: [
@@ -309,6 +316,14 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                     style: TextStyle(fontSize: 10, color: AppColors.textSecondary),  // N241
                   ),
                 ],
+                // N255：失効まで 90 日より先は、カードの代わりに控えめな 1 行（アイコン・枠なし。D4）
+                if (expiryNoteText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    expiryNoteText,
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
                 // N118 3/4 3d：読み込めなかったときの 1 行と［再読み込み］（D5：カードの中）
                 if (_loadState == VacationLoadState.failed) ...[
                   const SizedBox(height: 8),
@@ -330,7 +345,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
         
         // ========== Week 27 修正：有給消滅予定カード（黄色警告系）==========
         // N254：消える日数が 0 なら出さない（読み込めたときだけ出すのは今までどおり）
-        if (showDetails && showExpiringCard(_nextExpiringAccrual))
+        if (expiringText != null)
           Padding(
             padding: const EdgeInsets.only(top: 12.0),
             child: Card(
@@ -364,7 +379,7 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_nextExpiringAccrual!['expiryMonth']}月${_nextExpiringAccrual!['expiryDay']}日までに有休${(_nextExpiringAccrual!['daysRemaining'] as num).toStringAsFixed(1)}日が消滅します',
+                            expiringText,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
