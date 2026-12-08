@@ -93,6 +93,13 @@ String vacationStatsDaysText(double? days) =>
 /// 内訳の行・消滅予定のカードを出すか（読み込めたときだけ。D4：失敗中は出さない）
 bool showVacationStatsDetails(VacationLoadState state) => state == VacationLoadState.loaded;
 
+/// N254：有給消滅予定のカードを出すか（消える日数が 0 より大きいときだけ。N89 の expiryDateForWarning とそろえる）
+/// next は getNextExpiringAccrual の結果（null は消滅予定なし）。daysRemaining が数でなければ出さない
+bool showExpiringCard(Map<String, dynamic>? next) {
+  final days = next?['daysRemaining'];
+  return days is num && days > 0;
+}
+
 /// 読んだ値から入力欄に入れる値を作る
 /// - hiredDate・annualDaysText：vacation_settings の行があるときだけ。行がなければ null（欄はそのまま）
 /// - carriedOverText：行がなくても入れる（P8：空のまま保存して持ち越しを 0 にしない）

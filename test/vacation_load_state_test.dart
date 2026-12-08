@@ -204,6 +204,33 @@ void main() {
     });
   });
 
+  // N254：有給消滅予定のカードは、消える日数が 0 より大きいときだけ出す
+  group('showExpiringCard', () {
+    test('null（消滅予定なし）→ 出さない', () {
+      expect(showExpiringCard(null), isFalse);
+    });
+    test('0.0（使い切った）→ 出さない', () {
+      expect(showExpiringCard({'daysRemaining': 0.0}), isFalse);
+    });
+    test('0.5 → 出す（N89 とそろえる）', () {
+      expect(showExpiringCard({'daysRemaining': 0.5}), isTrue);
+    });
+    test('6.0 → 出す', () {
+      expect(showExpiringCard({'daysRemaining': 6.0}), isTrue);
+    });
+    test('int の 6 → 出す・int の 0 → 出さない', () {
+      expect(showExpiringCard({'daysRemaining': 6}), isTrue);
+      expect(showExpiringCard({'daysRemaining': 0}), isFalse);
+    });
+    test('マイナス → 出さない', () {
+      expect(showExpiringCard({'daysRemaining': -0.5}), isFalse);
+    });
+    test('キーがない・数でない → 出さない', () {
+      expect(showExpiringCard({}), isFalse);
+      expect(showExpiringCard({'daysRemaining': '6.0'}), isFalse);
+    });
+  });
+
   // ========== N118 3/4 3c：有給使用画面 ==========
 
   group('canAddVacationUsage', () {
