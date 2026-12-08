@@ -243,6 +243,17 @@ object AlarmScheduler {
         return mapOf("cancelled" to cancelled, "failed" to failed)
     }
 
+    // N257 2/5: 控えにある予約の ID を小さい順に返す（reschedule で古い pre を取り消すために MethodChannel から呼ぶ）
+    // ID はキー名（alarm_<ID>）から読む。JSON の中身は読まない（中身が壊れた控えも一覧に出して取り消せるように）
+    // main・pre・デバッグ用の区別はしない（pre への絞り込みは Dart の純関数で行う）。例外は呼び出し元に投げる
+    fun savedAlarmIds(context: Context): List<Int> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.all.keys
+            .filter { it.startsWith(KEY_PREFIX) }
+            .mapNotNull { it.removePrefix(KEY_PREFIX).toIntOrNull() }
+            .sorted()
+    }
+
     // ✅ H2 Step 3: 予約の保存（保存済みの予約をすべて読み出す。Step 4 で使用）
     fun loadAll(context: Context): List<SavedAlarm> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

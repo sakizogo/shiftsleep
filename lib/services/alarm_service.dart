@@ -416,6 +416,20 @@ class AlarmService {
     }
   }
 
+  /// N257 2/5: 控え（shiftsleep_native_alarms）にある予約の ID を小さい順に返す（main・pre・デバッグ用を区別しない）
+  ///    Android のときだけ（ほかには控えがないので空）。読めなかったら null（呼び出し元は何も取り消さない）。例外は外に出さない
+  static Future<List<int>?> savedAlarmIds() async {
+    if (!Platform.isAndroid) return const [];
+    try {
+      final ids = await _methodChannel.invokeListMethod<int>('listSavedAlarmIds') ?? const [];
+      debugPrint('📋 [AlarmService] 控えの予約の ID：$ids');
+      return ids;
+    } catch (e) {
+      debugPrint('❌ [AlarmService] 控えの予約の一覧を読めませんでした: $e');
+      return null;
+    }
+  }
+
   /// N222 2/4: バックアップから戻った目印（no_backup）があるか（消さない。消すのは clearRestoreMarker）
   ///    Android のときだけ（ほかは false）。例外は外に出さず、失敗したら「目印なし」（false）にする
   static Future<bool> takeRestoreMarker() async {
