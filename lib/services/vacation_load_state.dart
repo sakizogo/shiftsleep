@@ -93,18 +93,12 @@ String vacationStatsDaysText(double? days) =>
 /// 内訳の行・消滅予定のカードを出すか（読み込めたときだけ。D4：失敗中は出さない）
 bool showVacationStatsDetails(VacationLoadState state) => state == VacationLoadState.loaded;
 
-/// N254：有給消滅予定のカードを出すか（消える日数が 0 より大きいときだけ。N89 の expiryDateForWarning とそろえる）
-/// next は getNextExpiringAccrual の結果（null は消滅予定なし）。daysRemaining が数でなければ出さない
-bool showExpiringCard(Map<String, dynamic>? next) {
-  final days = next?['daysRemaining'];
-  return days is num && days > 0;
-}
+/// N255：有給消滅予定のカードを出す、失効までの日数（当日を含む。D3）
+const int expiringCardDaysThreshold = 90;
 
-/// N255：有給消滅予定のカードの文言（例：2027年9月30日までに有休6.0日が消滅します（あと 302 日））
-/// - 年は Map の expiryDate（'2027-09-30'）から読む。日数は年・月・日だけで数える（today の時刻は見ない）
-/// - 失効日の当日は「（本日まで）」（N90 の「本日が有給を使える最後の日です」とそろえる）
-/// - expiryDate がない・読めない・daysRemaining が数でない・失効日を過ぎている → null（カードを出さない）
-String? expiringCardText(Map<String, dynamic>? next, DateTime today) {
+/// N255：Map の失効日（年・月・日）・残り・失効までの日数（年・月・日だけで数える。today の時刻は見ない）
+/// expiryDate がない・読めない・daysRemaining が数でない・失効日を過ぎている → null
+({DateTime expiry, num days, int left})? _expiringInfo(Map<String, dynamic>? next, DateTime today) {
   final dateText = next?['expiryDate'];
   final days = next?['daysRemaining'];
   if (dateText is! String || days is! num) return null;
@@ -113,8 +107,38 @@ String? expiringCardText(Map<String, dynamic>? next, DateTime today) {
   final expiry = DateTime(parsed.year, parsed.month, parsed.day);
   final left = expiry.difference(DateTime(today.year, today.month, today.day)).inDays;
   if (left < 0) return null;
-  final untilText = left == 0 ? '（本日まで）' : '（あと $left 日）';
-  return '${parsed.year}年${parsed.month}月${parsed.day}日までに有休${vacationDaysText(days)}が消滅します$untilText';
+  return (expiry: expiry, days: days, left: left);
+}
+
+/// N255：失効日の書き方（2027年9月30日。カードと控えめな 1 行で共通）
+String _expiryDateText(DateTime d) => '${d.year}年${d.month}月${d.day}日';
+
+/// N254：有給消滅予定のカードを出すか（消える日数が 0 より大きいときだけ。N89 の expiryDateForWarning とそろえる）
+/// N255：失効まで 0〜expiringCardDaysThreshold 日（当日を含む）のときだけ。それより先は nextExpiryNoteText の 1 行
+/// next は getNextExpiringAccrual の結果（null は消滅予定なし）。expiryDate・daysRemaining が読めなければ出さない
+bool showExpiringCard(Map<String, dynamic>? next, DateTime today) {
+  final info = _expiringInfo(next, today);
+  return info != null && info.days > 0 && info.left <= expiringCardDaysThreshold;
+}
+
+/// N255：有給消滅予定のカードの文言（例：2027年9月30日までに有休6.0日が消滅します（あと 302 日））
+/// - 年は Map の expiryDate（'2027-09-30'）から読む。日数は年・月・日だけで数える（today の時刻は見ない）
+/// - 失効日の当日は「（本日まで）」（N90 の「本日が有給を使える最後の日です」とそろえる）
+/// - expiryDate がない・読めない・daysRemaining が数でない・失効日を過ぎている → null（カードを出さない）
+/// - 期間では区切らない（区切るのは showExpiringCard）
+String? expiringCardText(Map<String, dynamic>? next, DateTime today) {
+  final info = _expiringInfo(next, today);
+  if (info == null) return null;
+  final untilText = info.left == 0 ? '（本日まで）' : '（あと ${info.left} 日）';
+  return '${_expiryDateText(info.expiry)}までに有休${vacationDaysText(info.days)}が消滅します$untilText';
+}
+
+/// N255：カードを出さない期間（失効まで expiringCardDaysThreshold 日より先）の控えめな 1 行（D4）
+/// 例：次の失効：2028年9月30日に 10.0日（あと 664 日）。残りが 0 以下・読めない・90 日以内なら null
+String? nextExpiryNoteText(Map<String, dynamic>? next, DateTime today) {
+  final info = _expiringInfo(next, today);
+  if (info == null || info.days <= 0 || info.left <= expiringCardDaysThreshold) return null;
+  return '次の失効：${_expiryDateText(info.expiry)}に ${vacationDaysText(info.days)}（あと ${info.left} 日）';
 }
 
 /// 読んだ値から入力欄に入れる値を作る

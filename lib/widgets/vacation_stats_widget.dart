@@ -180,9 +180,12 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
     final loaded = _loadState == VacationLoadState.loaded;
     final showDetails = showVacationStatsDetails(_loadState);
     // N255：年と「あと ○ 日」を出す（今日はウィジェットの clock から。読めなければカードを出さない）
-    final expiringText = showDetails && showExpiringCard(_nextExpiringAccrual)
-        ? expiringCardText(_nextExpiringAccrual, (widget.clock ?? DateTime.now)())
+    // 失効まで 90 日以内はカード、それより先は統計カードの中の控えめな 1 行（どちらか片方だけ）
+    final today = (widget.clock ?? DateTime.now)();
+    final expiringText = showDetails && showExpiringCard(_nextExpiringAccrual, today)
+        ? expiringCardText(_nextExpiringAccrual, today)
         : null;
+    final expiryNoteText = showDetails ? nextExpiryNoteText(_nextExpiringAccrual, today) : null;
 
     return Column(
       children: [
@@ -311,6 +314,14 @@ class _VacationStatsWidgetState extends State<VacationStatsWidget> {
                     '${_carriedOverPart(_balance!) > 0 ? '〈うち持ち越し ${_carriedOverPart(_balance!).toStringAsFixed(1)}日〉' : ''}'
                     ' − 使用 ${_balance!.totalUsed.toStringAsFixed(1)}日)',
                     style: TextStyle(fontSize: 10, color: AppColors.textSecondary),  // N241
+                  ),
+                ],
+                // N255：失効まで 90 日より先は、カードの代わりに控えめな 1 行（アイコン・枠なし。D4）
+                if (expiryNoteText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    expiryNoteText,
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 ],
                 // N118 3/4 3d：読み込めなかったときの 1 行と［再読み込み］（D5：カードの中）

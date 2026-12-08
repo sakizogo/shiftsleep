@@ -205,29 +205,95 @@ void main() {
   });
 
   // N254：有給消滅予定のカードは、消える日数が 0 より大きいときだけ出す
+  // N255：today を渡す。ここでは失効の 90 日前（2027/7/2・失効日 2027-09-30）で確かめる
   group('showExpiringCard', () {
+    final today = DateTime(2027, 7, 2);
+    Map<String, dynamic> withDays(Object? days) => {'expiryDate': '2027-09-30', 'daysRemaining': days};
+
     test('null（消滅予定なし）→ 出さない', () {
-      expect(showExpiringCard(null), isFalse);
+      expect(showExpiringCard(null, today), isFalse);
     });
     test('0.0（使い切った）→ 出さない', () {
-      expect(showExpiringCard({'daysRemaining': 0.0}), isFalse);
+      expect(showExpiringCard(withDays(0.0), today), isFalse);
     });
     test('0.5 → 出す（N89 とそろえる）', () {
-      expect(showExpiringCard({'daysRemaining': 0.5}), isTrue);
+      expect(showExpiringCard(withDays(0.5), today), isTrue);
     });
     test('6.0 → 出す', () {
-      expect(showExpiringCard({'daysRemaining': 6.0}), isTrue);
+      expect(showExpiringCard(withDays(6.0), today), isTrue);
     });
     test('int の 6 → 出す・int の 0 → 出さない', () {
-      expect(showExpiringCard({'daysRemaining': 6}), isTrue);
-      expect(showExpiringCard({'daysRemaining': 0}), isFalse);
+      expect(showExpiringCard(withDays(6), today), isTrue);
+      expect(showExpiringCard(withDays(0), today), isFalse);
     });
     test('マイナス → 出さない', () {
-      expect(showExpiringCard({'daysRemaining': -0.5}), isFalse);
+      expect(showExpiringCard(withDays(-0.5), today), isFalse);
     });
     test('キーがない・数でない → 出さない', () {
-      expect(showExpiringCard({}), isFalse);
-      expect(showExpiringCard({'daysRemaining': '6.0'}), isFalse);
+      expect(showExpiringCard({}, today), isFalse);
+      expect(showExpiringCard(withDays('6.0'), today), isFalse);
+      expect(showExpiringCard({'daysRemaining': 6.0}, today), isFalse);  // N255：expiryDate がない
+    });
+  });
+
+  // N255：カード（失効まで 0〜90 日）と控えめな 1 行（91 日以上）の境目
+  group('N255：カードと控えめな 1 行の境目', () {
+    Map<String, dynamic> next(Object? expiryDate, Object? days) => {'expiryDate': expiryDate, 'daysRemaining': days};
+    final sep30 = next('2027-09-30', 6.0);
+
+    test('区切りは 90 日', () {
+      expect(expiringCardDaysThreshold, 90);
+    });
+    test('90 日ちょうど（朝・夜とも）→ カード・1 行なし', () {
+      for (final today in [DateTime(2027, 7, 2, 0, 0), DateTime(2027, 7, 2, 23, 59)]) {
+        expect(showExpiringCard(sep30, today), isTrue, reason: '$today');
+        expect(nextExpiryNoteText(sep30, today), isNull, reason: '$today');
+      }
+    });
+    test('91 日 → カードなし・1 行', () {
+      final today = DateTime(2027, 7, 1);
+      expect(showExpiringCard(sep30, today), isFalse);
+      expect(nextExpiryNoteText(sep30, today), '次の失効：2027年9月30日に 6.0日（あと 91 日）');
+    });
+    test('当日 → カード・1 行なし', () {
+      final today = DateTime(2027, 9, 30, 23, 59);
+      expect(showExpiringCard(sep30, today), isTrue);
+      expect(nextExpiryNoteText(sep30, today), isNull);
+    });
+    test('過ぎている → どちらも出さない', () {
+      final today = DateTime(2027, 10, 1);
+      expect(showExpiringCard(sep30, today), isFalse);
+      expect(nextExpiryNoteText(sep30, today), isNull);
+    });
+    test('2 年先（初めての付与の年）→ 1 行「（あと 729 日）」', () {
+      final today = DateTime(2026, 10, 2);
+      final far = next('2028-09-30', 10.0);
+      expect(showExpiringCard(far, today), isFalse);
+      expect(nextExpiryNoteText(far, today), '次の失効：2028年9月30日に 10.0日（あと 729 日）');
+    });
+    test('残り 0.0 → 91 日でも 90 日でも、どちらも出さない', () {
+      final zero = next('2027-09-30', 0.0);
+      expect(showExpiringCard(zero, DateTime(2027, 7, 1)), isFalse);
+      expect(nextExpiryNoteText(zero, DateTime(2027, 7, 1)), isNull);
+      expect(showExpiringCard(zero, DateTime(2027, 7, 2)), isFalse);
+      expect(nextExpiryNoteText(zero, DateTime(2027, 7, 2)), isNull);
+    });
+    test('残り 0.5・int の 6 → 1 行「0.5日」「6.0日」', () {
+      final today = DateTime(2027, 7, 1);
+      expect(nextExpiryNoteText(next('2027-09-30', 0.5), today), '次の失効：2027年9月30日に 0.5日（あと 91 日）');
+      expect(nextExpiryNoteText(next('2027-09-30', 6), today), '次の失効：2027年9月30日に 6.0日（あと 91 日）');
+    });
+    test('ない・読めない → どちらも出さない', () {
+      final today = DateTime(2026, 12, 2);
+      for (final value in <Map<String, dynamic>?>[
+        null,
+        {},
+        {'daysRemaining': 6.0},
+        next('2027/09/30', 6.0),
+      ]) {
+        expect(showExpiringCard(value, today), isFalse, reason: '$value');
+        expect(nextExpiryNoteText(value, today), isNull, reason: '$value');
+      }
     });
   });
 
