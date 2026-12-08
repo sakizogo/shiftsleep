@@ -12,6 +12,7 @@ import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';  // ✅ H3
 import 'package:shiftsleep/services/calendar_cell_layout.dart';  // N51 F
 import 'package:shiftsleep/services/delete_dialog_selection.dart';  // N140 4/4
+import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/shift_draft.dart';  // N140
 import 'package:shiftsleep/services/shift_load.dart';  // N118
 import 'package:shiftsleep/services/range_weekday_filter.dart';  // N219
@@ -1993,14 +1994,25 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
                   onPressed: selectedItems.isEmpty
                       ? null
                       : () async {
-                          final deleted = await _deleteSelectedItems(selectedDate, selectedItems);
+                          final messenger = ScaffoldMessenger.of(context);  // N257 5/5：await 前に取得
+                          final result = await _deleteSelectedItems(selectedDate, selectedItems);
                           if (mounted) {
                             Navigator.pop(context);
                             setState(() {});
                             // N74：失敗したときは _deleteSelectedItems が失敗の SnackBar を出すので、ここでは出さない
-                            if (deleted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                            if (result.deleted) {
+                              messenger.showSnackBar(
                                 const SnackBar(content: Text('削除しました')),
+                              );
+                            }
+                            // N257 5/5（N237）：pre を取り消せなかったら、前を消さずに続けて出す
+                            if (result.preCancelFailed) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(preCancelFailedText(1)),
+                                  backgroundColor: Colors.orange,
+                                  duration: const Duration(seconds: 6),
+                                ),
                               );
                             }
                           }
@@ -2015,11 +2027,13 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
     );
   }
 
-  /// N74：全部消せたら true、途中で失敗したら false を返す
-  Future<bool> _deleteSelectedItems(DateTime date, Set<String> selectedItems) async {
+  /// N74：全部消せたら deleted が true、途中で失敗したら false
+  /// N257 5/5（N237）：シフトを消した日の pre を取り消せなかったら preCancelFailed が true（削除は続ける）
+  Future<({bool deleted, bool preCancelFailed})> _deleteSelectedItems(DateTime date, Set<String> selectedItems) async {
     final normalizedDate = DateTime(date.year, date.month, date.day);
     const userId = 'test_user';
     var vacationDeleted = false;  // N95：有休の行を消せたら統計を読み直す（途中で失敗しても）
+    var preCancelFailed = false;
 
     final deleteVacation =
         (selectedItems.contains('vacation_full') || selectedItems.contains('vacation_half')) &&
@@ -2034,7 +2048,9 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
       if (deleteShift) {
         await _shiftRepository.deleteShift(normalizedDate);
         // ✅ H3: 削除した日の出勤前アラーム（pre）だけをキャンセル（起床アラーム main は残す）
-        await AlarmService.cancelPreAlarm(normalizedDate);
+        // N257 5/5（N237）：取り消せなくても（false・例外）DB からは消せているので、削除は続けて ⚠️ で知らせる
+        preCancelFailed =
+            await cancelPreAlarmsCountingFailures([normalizedDate], AlarmService.cancelPreAlarm) > 0;
         _baseShifts?.remove(normalizedDate);  // N140：DB から消したので基準からも外す
         _shiftMap.remove(normalizedDate);
       }
@@ -2059,7 +2075,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
           if (vacationDeleted) _vacationStatsVersion++;
         });
       }
-      return true;
+      return (deleted: true, preCancelFailed: preCancelFailed);
     } catch (e) {
       debugPrint('Error deleting items: $e');
       if (mounted) {
@@ -2072,7 +2088,7 @@ class ShiftManagementScreenState extends State<ShiftManagementScreen> {
           if (vacationDeleted) _vacationStatsVersion++;
         });
       }
-      return false;
+      return (deleted: false, preCancelFailed: preCancelFailed);
     }
   }
 }

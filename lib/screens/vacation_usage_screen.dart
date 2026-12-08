@@ -9,6 +9,7 @@ import 'package:shiftsleep/repositories/vacation_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/vacation_days_text.dart';  // N246
 import 'package:shiftsleep/services/vacation_load_state.dart';  // N118 3/4 3c
+import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/vacation_usage_shift.dart';  // N226 3/3
 
 /// N208：有給の「保存」の色（有給設定の［設定を保存］と同じ案内の青。白い文字と 5.19:1）
@@ -254,12 +255,14 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
     ShiftPatternModel? pattern,
     String? reason,
   ) async {
+    var preCancelFailed = false;
     try {
       // N101：有休パターンの日に半休を入れたら、N99 と同じく有休パターンを外す（シフトなし＋半休にする）
       // 出勤・休日などは残す（N77 の共存）。1.0 はシフトに触らない
       if (daysUsed == 0.5 && pattern?.patternType == ShiftType.vacation) {
         await _shiftRepository.deleteShift(day);
-        await AlarmService.cancelPreAlarm(day);
+        // N257 5/5（N237）：取り消せなくても（false・例外）記録は続け、✅ のあとに ⚠️ で知らせる
+        preCancelFailed = await cancelPreAlarmsCountingFailures([day], AlarmService.cancelPreAlarm) > 0;
       }
       await _repository.recordVacationUsage(
         widget.userId,
@@ -277,6 +280,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
     }
 
     _showRecordResult(messenger, '✅ 有給使用を記録しました');
+    if (preCancelFailed) _showPreCancelFailed(messenger);
     _finishRecorded();
   }
 
@@ -314,17 +318,19 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
     if (!preCancelled) debugPrint('⚠️ N226: $day の出勤前アラームを取り消せませんでした');
 
     _showRecordResult(messenger, vacationReplacedMessage(day, isToday: isVacationUsageToday(day, DateTime.now())));
-    if (!preCancelled) {
-      // ✅ を消さずに続けて出す
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(vacationReplacePreCancelFailedText),
-          backgroundColor: Colors.orange,
-          duration: Duration(seconds: 6),
-        ),
-      );
-    }
+    if (!preCancelled) _showPreCancelFailed(messenger);
     _finishRecorded();
+  }
+
+  /// pre を取り消せなかったときの ⚠️（✅ を消さずに続けて出す。N226 3/3 の［置き換える］・N257 5/5 で共通）
+  void _showPreCancelFailed(ScaffoldMessengerState messenger) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(vacationReplacePreCancelFailedText),
+        backgroundColor: Colors.orange,
+        duration: Duration(seconds: 6),
+      ),
+    );
   }
 
   /// N226 3/3：記録の結果（✅・❌）を、前の SnackBar を消してから出す（色は今までと同じ既定の色）
@@ -417,6 +423,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
 
     // 年・月・日の数字をそのまま使う（Z つきの行も toLocal() は通さない）
     final day = DateTime(usage.usageDate.year, usage.usageDate.month, usage.usageDate.day);
+    var preCancelFailed = false;
     try {
       // N101：有休パターン＋1.0／半休パターン＋0.5 の日は、N98 と同じくシフトも一緒に消す
       // シフトを先に消す（行の削除で失敗しても 🏖️／🌤️ の行だけ残る状態になるように）
@@ -425,7 +432,8 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
           (usage.daysUsed == 0.5 && shiftType == ShiftType.halfVacation);
       if (removeShift) {
         await _shiftRepository.deleteShift(day);
-        await AlarmService.cancelPreAlarm(day);
+        // N257 5/5（N237）：取り消せなくても（false・例外）削除は続け、✅ のあとに ⚠️ で知らせる
+        preCancelFailed = await cancelPreAlarmsCountingFailures([day], AlarmService.cancelPreAlarm) > 0;
       }
       await _repository.deleteVacationUsage(usage.id);
     } catch (e) {
@@ -444,6 +452,7 @@ class _VacationUsageScreenState extends State<VacationUsageScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('✅ 使用履歴を削除しました')),
     );
+    if (preCancelFailed) _showPreCancelFailed(ScaffoldMessenger.of(context));
     _loadData();
   }
 

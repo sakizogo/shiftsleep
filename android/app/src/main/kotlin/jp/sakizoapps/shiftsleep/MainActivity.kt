@@ -130,6 +130,15 @@ class MainActivity: FlutterActivity() {
                         result.error("CANCEL_ALL_FAILED", "控えの予約をまとめて取り消せませんでした", e.message)
                     }
                 }
+                "listSavedAlarmIds" -> {
+                    // N257 2/5: 控えにある予約の ID の一覧を返す（reschedule で古い pre を取り消すため）
+                    try {
+                        result.success(AlarmScheduler.savedAlarmIds(this))
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "❌ 控えの予約の一覧を読めませんでした: ${e.message}")
+                        result.error("LIST_SAVED_FAILED", "控えの予約の一覧を読めませんでした", e.message)
+                    }
+                }
                 "restoreAlarms" -> {
                     // N126: アプリを開いたときに控えから登録し直す（件数の Map を返す）
                     try {
