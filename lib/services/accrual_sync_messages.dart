@@ -27,7 +27,7 @@ double extraUnallocatedDays(AccrualSyncImpact impact) {
 
 /// 持ち越しの失効日が早まるか（N171。DB にも画面にも依存しない）
 /// 持ち越しの日数が 0 より大きく、前と後の両方に有効な対象があり、後の失効日が前より早い（年・月・日で比べる）
-bool isCarryOverExpiryShortened({required AccrualSyncImpact impact, required int carriedOverDays}) {
+bool isCarryOverExpiryShortened({required AccrualSyncImpact impact, required double carriedOverDays}) {
   final before = impact.carryOverExpiryBefore;
   final after = impact.carryOverExpiryAfter;
   if (carriedOverDays <= 0 || before == null || after == null) return false;
@@ -42,7 +42,7 @@ bool isCarryOverExpiryShortened({required AccrualSyncImpact impact, required int
 List<String> accrualSyncWarningLines({
   required AccrualSyncImpact impact,
   required DateTime firstAccrualDate,
-  required int carriedOverDays,
+  required double carriedOverDays,
 }) {
   final lines = <String>[];
   if (impact.carryOverTargetLost) {
@@ -67,7 +67,7 @@ bool accrualSyncNeedsConfirmation({
   required AccrualSyncPlan plan,
   required AccrualSyncImpact impact,
   required DateTime firstAccrualDate,
-  required int carriedOverDays,
+  required double carriedOverDays,
 }) {
   return plan.toDelete.isNotEmpty ||
       plan.toAdd.isNotEmpty ||

@@ -252,7 +252,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
     try {
       final ({
         DateTime firstAccrualDate,
-        int carriedOverDays,
+        double carriedOverDays,
         AccrualSyncPlan plan,
         AccrualSyncImpact impact,
       })? preview;
@@ -347,8 +347,8 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
 
     // ========== Week 13 追加: 持ち越し有休数を取得 ==========
     // N253：0.5 日単位・0 以上だけ受ける（全角・「。」は直す。読めなければ保存しない・D6）
-    final carriedOverInput = parseCarriedOverDays(_carriedOverDaysController.text);
-    if (carriedOverInput == null) {
+    final carriedOverDays = parseCarriedOverDays(_carriedOverDaysController.text);
+    if (carriedOverDays == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(carriedOverDaysInvalidMessage),
@@ -358,18 +358,6 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
       );
       return;
     }
-    // N253：保存の型はまだ int（コミット 2 で double にしてこの判定を消す）。整数でなければ保存しない
-    if (carriedOverInput != carriedOverInput.truncateToDouble()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚠️ 0.5 日単位の持ち越しはまだ保存できません'),
-          backgroundColor: AppColors.warningRed,
-          duration: Duration(seconds: 4),
-        ),
-      );
-      return;
-    }
-    final carriedOverDays = carriedOverInput.toInt();  // 整数だと確かめたので、切り捨ては起きない
     // ===============================================================================
 
     // N82：入社日がなければ保存しない（_selectedHiredDate! の例外を防ぐ）
@@ -494,7 +482,7 @@ class _VacationSettingsScreenState extends State<VacationSettingsScreen> {
     required DateTime firstAccrualDate,
     required AccrualSyncPlan plan,
     required AccrualSyncImpact impact,
-    required int carriedOverDays,
+    required double carriedOverDays,
   }) {
     final warnings = accrualSyncWarningLines(
       impact: impact,

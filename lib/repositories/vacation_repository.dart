@@ -538,8 +538,8 @@ class VacationRepository {
   /// N169：基準日がどの付与日とも合わないとき（初回付与日を変えて付与を合わせ直したあとなど）は保持しない。
   /// 保持すると、初回付与日を早めたときに今年度の付与が基準日より前に来て、持ち越しの対象にずれるため
   static DateTime? keptCarriedOverBaseDate({
-    required int carriedOverDays,
-    required int storedDays,
+    required double carriedOverDays,
+    required double storedDays,
     required DateTime? storedBaseDate,
     required List<VacationAccrual> accruals,
     required DateTime today,
@@ -551,7 +551,7 @@ class VacationRepository {
       accruals: accruals,
       usages: const [],
       today: today,
-      carryOver: CarryOver(baseDate: storedBaseDate, days: storedDays.toDouble()),
+      carryOver: CarryOver(baseDate: storedBaseDate, days: storedDays),
     );
     final targetIsValid = balance.accruals.any((a) => a.isCarryOverTarget && !a.isExpired);
     return targetIsValid ? storedBaseDate : null;
@@ -564,8 +564,8 @@ class VacationRepository {
   ///   初回付与日から計算した today までで最後の付与日
   /// _carriedOverBaseDateToSave と同じ判定（あちらは必要なときだけ DB を読み、ログを出す）
   static DateTime? decideCarriedOverBaseDate({
-    required int carriedOverDays,
-    required int storedDays,
+    required double carriedOverDays,
+    required double storedDays,
     required DateTime? storedBaseDate,
     required List<VacationAccrual> accruals,
     required DateTime? firstAccrualDate,
@@ -587,12 +587,12 @@ class VacationRepository {
   static Future<DateTime?> _carriedOverBaseDateToSave(
     DatabaseExecutor db,
     String userId,
-    int carriedOverDays,
+    double carriedOverDays,
     Map<String, Object?>? stored,
   ) async {
     if (carriedOverDays <= 0) return null;
 
-    final storedDays = (stored?['carried_over_days'] as num?)?.toInt() ?? 0;
+    final storedDays = (stored?['carried_over_days'] as num?)?.toDouble() ?? 0.0;  // N253：切り捨てない
     final storedBaseDateStr = stored?['carried_over_base_date'] as String?;
     if (storedDays == carriedOverDays && storedBaseDateStr != null) {
       final kept = keptCarriedOverBaseDate(
@@ -626,7 +626,7 @@ class VacationRepository {
   static Future<void> _saveCarriedOverDaysIn(
     DatabaseExecutor db,
     String userId,
-    int carriedOverDays,
+    double carriedOverDays,
   ) async {
     // app_settings のレコード存在確認
     final results = await db.query(
@@ -1054,8 +1054,8 @@ class VacationRepository {
     required List<VacationAccrual> existing,
     required AccrualSyncPlan plan,
     required List<VacationUsage> usages,
-    required int carriedOverDays,
-    required int storedDays,
+    required double carriedOverDays,
+    required double storedDays,
     required DateTime? storedBaseDate,
     required DateTime firstAccrualDate,
     required DateTime today,
@@ -1074,7 +1074,7 @@ class VacationRepository {
     ];
 
     final carryOverBefore = storedDays > 0 && storedBaseDate != null
-        ? CarryOver(baseDate: storedBaseDate, days: storedDays.toDouble())
+        ? CarryOver(baseDate: storedBaseDate, days: storedDays)
         : null;
     final CarryOver? carryOverAfter;
     if (keepStoredCarryOver) {
@@ -1089,7 +1089,7 @@ class VacationRepository {
         today: today,
       );
       carryOverAfter = carriedOverDays > 0 && baseDateAfter != null
-          ? CarryOver(baseDate: baseDateAfter, days: carriedOverDays.toDouble())
+          ? CarryOver(baseDate: baseDateAfter, days: carriedOverDays)
           : null;
     }
 
@@ -1150,7 +1150,7 @@ class VacationRepository {
   Future<({AccrualSyncPlan plan, AccrualSyncImpact impact})> previewFirstAccrualDateChange(
     String userId,
     DateTime firstAccrualDate,
-    int carriedOverDays,
+    double carriedOverDays,
   ) async {
     final db = await _dbHelper.database;
     final existing = await _queryAccrualsByUser(db, userId);
@@ -1177,7 +1177,7 @@ class VacationRepository {
       plan: plan,
       usages: usageRows.map((map) => VacationUsage.fromMap(map)).toList(),
       carriedOverDays: carriedOverDays,
-      storedDays: (stored?['carried_over_days'] as num?)?.toInt() ?? 0,
+      storedDays: (stored?['carried_over_days'] as num?)?.toDouble() ?? 0.0,  // N253：切り捨てない
       storedBaseDate: storedBaseDateStr == null ? null : DateTime.parse(storedBaseDateStr),
       firstAccrualDate: firstAccrualDate,
       today: DateTime.now(),
@@ -1198,7 +1198,7 @@ class VacationRepository {
     required DateTime hiredDate,
     required int annualDays,
     DateTime? firstAccrualDate,
-    required int carriedOverDays,
+    required double carriedOverDays,
     required bool syncAccruals,
   }) async {
     try {
@@ -1233,7 +1233,7 @@ class VacationRepository {
   /// - carriedOverDays は DB の持ち越しの日数（⚠️ の文言に使う）
   Future<({
     DateTime firstAccrualDate,
-    int carriedOverDays,
+    double carriedOverDays,
     AccrualSyncPlan plan,
     AccrualSyncImpact impact,
   })?> previewResyncWithSavedSettings(String userId) async {
@@ -1260,7 +1260,7 @@ class VacationRepository {
       whereArgs: [userId],
     );
     final stored = settingsRows.isEmpty ? null : settingsRows.first;
-    final storedDays = (stored?['carried_over_days'] as num?)?.toInt() ?? 0;
+    final storedDays = (stored?['carried_over_days'] as num?)?.toDouble() ?? 0.0;  // N253：切り捨てない
     final storedBaseDateStr = stored?['carried_over_base_date'] as String?;
 
     final impact = evaluateAccrualSync(
