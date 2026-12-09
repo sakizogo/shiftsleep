@@ -4,6 +4,10 @@
 // DB は偽物（_FakeShiftRepository）。アラームの MethodChannel は偽物で、取り消し・登録を順番に記録する
 // 起床の記録は SharedPreferences のモックに入れる
 // 実際の時計で「過去」と判定されないよう、出勤日は明後日以降にする（範囲のテストだけ昨日・一昨日）
+// N239 4/5：reschedule と重なるテストは、同じ偽物の DB・同じアラームのチャンネルを使い、
+//   最後に残っている予約（reservations：登録で入れ、取り消しで消す）で確かめる
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -14,6 +18,8 @@ import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/confirm_shifts_service.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';
+import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
 import 'package:shiftsleep/services/wake_cancelled_pre.dart';
 
 const _alarmChannel = MethodChannel('com.sakizoapps.shiftsleep/alarm');
@@ -25,7 +31,7 @@ String _dateStr(DateTime date) =>
 /// AlarmService._generateNotificationId と同じ YYYYMMDD＋種類（main=0・pre=1）の 9 桁
 int _preId(DateTime date) => int.parse('${_dateStr(date).replaceAll('-', '')}1');
 
-/// DB の偽物（確定が使う設定の読み込みと replaceAllShifts だけ）
+/// DB の偽物（確定が使う設定の読み込みと replaceAllShifts、N239 4/5 で reschedule が使うシフト・パターンの読み込み）
 class _FakeShiftRepository extends ShiftRepository {
   bool hasSettings = true;  // false なら設定の行なし（null）
   int minutes = 30;
@@ -35,9 +41,23 @@ class _FakeShiftRepository extends ShiftRepository {
   int replaceCalls = 0;
   List<({String shiftDate, String? patternId})> rows = [];  // 今の行（replaceAllShifts で差し替える）
   List<({DateTime date, double? days})>? savedVacationChanges;
+  // N239 4/5
+  List<ShiftPatternModel> patterns = [];  // getAllPatterns が返すもの
+  int settingsReads = 0;  // 設定を読み始めた回数（確定・reschedule の両方）
+  Completer<void>? settingsGate;  // 次に設定を読む 1 回だけ、ここで止める
+  bool failNextSettings = false;  // 次に設定を読む 1 回だけ、止めたあとで失敗する
+  Completer<void>? replaceGate;  // replaceAllShifts の、行を差し替える前に止める
 
   @override
   Future<AppSettings?> getAppSettings(String userId) async {
+    settingsReads++;
+    final gate = settingsGate;
+    settingsGate = null;
+    if (gate != null) await gate.future;
+    if (failNextSettings) {
+      failNextSettings = false;
+      throw Exception('settings read failed (once)');
+    }
     if (failSettings) throw Exception('settings read failed');
     if (!hasSettings) return null;
     final now = DateTime.now();
@@ -57,6 +77,8 @@ class _FakeShiftRepository extends ShiftRepository {
     List<({DateTime date, double? days})> vacationChanges = const [],
   }) async {
     replaceCalls++;
+    final gate = replaceGate;
+    if (gate != null) await gate.future;
     final error = replaceError;
     if (error != null) throw error;
     final old = rows;
@@ -67,6 +89,21 @@ class _FakeShiftRepository extends ShiftRepository {
     savedVacationChanges = vacationChanges;
     return old;
   }
+
+  /// N239 4/5：reschedule が読む（shift_date で範囲を絞る）
+  @override
+  Future<List<Map<String, dynamic>>> getShiftsForDateRange(DateTime startDate, DateTime endDate) async {
+    final first = _dateStr(startDate);
+    final last = _dateStr(endDate);
+    return [
+      for (final row in rows)
+        if (row.shiftDate.compareTo(first) >= 0 && row.shiftDate.compareTo(last) <= 0)
+          {'shift_date': row.shiftDate, 'pattern_id': row.patternId},
+    ];
+  }
+
+  @override
+  Future<List<ShiftPatternModel>> getAllPatterns() async => patterns;
 }
 
 void main() {
@@ -79,6 +116,7 @@ void main() {
   late Map<int, String> scheduleErrorById;  // この ID の登録でネイティブが返すエラーコード
   late Set<int> failCancelIds;  // この ID の取り消しでネイティブが失敗する（cancelPreAlarm は false）
   late bool failNotificationCancel;  // 通知の取り消しで例外（cancelPreAlarm が例外を投げる）
+  late Map<int, int> reservations;  // N239 4/5：最後に残っている予約（ID → 鳴る時刻）
 
   final real = DateTime.now();
   final twoDaysAgo = DateTime(real.year, real.month, real.day - 2);
@@ -92,6 +130,13 @@ void main() {
     patternType: ShiftType.work,
     startTime: const TimeOfDay(hour: 15, minute: 0),
     endTime: const TimeOfDay(hour: 23, minute: 0),
+  );
+  final early = ShiftPatternModel(
+    id: 'early',
+    patternName: '早番',
+    patternType: ShiftType.work,
+    startTime: const TimeOfDay(hour: 9, minute: 0),
+    endTime: const TimeOfDay(hour: 17, minute: 0),
   );
   final dayOff = ShiftPatternModel(
     id: 'default_dayoff',
@@ -115,7 +160,10 @@ void main() {
   setUpAll(AndroidFlutterLocalNotificationsPlugin.registerWith);
 
   setUp(() {
-    repository = _FakeShiftRepository();
+    repository = _FakeShiftRepository()..patterns = [work, early];
+    PreAlarmRescheduleService.shiftRepositoryForTest = repository;  // N239 4/5：reschedule も同じ DB を読む
+    reservations = {};
+    PreAlarmRescheduleService.savedAlarmIdsForTest = () async => reservations.keys.toList()..sort();
     events = [];
     scheduledAtMs = {};
     scheduledSound = {};
@@ -133,9 +181,11 @@ void main() {
         if (code != null) throw PlatformException(code: code);
         scheduledAtMs[id] = args['timestampMs'] as int;
         scheduledSound[id] = args['selectedAlarmSound'] as String;
+        reservations[id] = args['timestampMs'] as int;
       } else if (call.method == 'cancelAlarmWithAlarmManager') {
         events.add('cancel:$id');
         if (failCancelIds.contains(id)) throw PlatformException(code: 'CANCEL_FAILED');
+        reservations.remove(id);
       }
       return null;
     });
@@ -149,6 +199,10 @@ void main() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_alarmChannel, null);
     messenger.setMockMethodCallHandler(_notificationChannel, null);
+    PreAlarmRescheduleService.shiftRepositoryForTest = null;  // N239 4/5
+    PreAlarmRescheduleService.savedAlarmIdsForTest = null;
+    PreAlarmRescheduleService.resetForTest();
+    PreAlarmLock.resetForTest();
   });
 
   test('設定を読めなければ settingsReadFailed で、保存もアラームもせず、onSaved も呼ばない', () async {
@@ -303,5 +357,176 @@ void main() {
     await confirm({});
 
     expect(events, ['onSaved', 'cancel:${_preId(yesterday)}', 'cancel:${_preId(d1)}']);
+  });
+
+  // N239 4/5：確定と reschedule（R）が重なっても、最後の予約は確定後のシフトのとおりになる
+  group('reschedule と重なったとき', () {
+    /// 条件が成り立つまで待つ（止まったら失敗にする）
+    Future<void> waitUntil(bool Function() condition) async {
+      for (var i = 0; i < 200 && !condition(); i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(condition(), isTrue);
+    }
+
+    setUp(() {
+      // 確定の前：d1 は 15:00 開始の出勤で、14:30 の pre が予約されている
+      repository.rows = [oldRow(d1, 'work')];
+      reservations[_preId(d1)] = at(d1, 14, 30);
+    });
+
+    test('① 確定がロックを持っている間は R は読み始めず、休みにした d1 は最後の予約に残らない', () async {
+      final gate = Completer<void>();
+      repository.replaceGate = gate;
+      final confirming = confirm({d1: dayOff});
+      await waitUntil(() => repository.replaceCalls == 1);
+
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repository.settingsReads, 1);  // 確定の 1 回だけ（R はまだ読んでいない）
+
+      gate.complete();
+      final confirmed = await confirming;
+      final rescheduled = await rescheduling;
+
+      expect(confirmed.status, ConfirmShiftsStatus.saved);
+      expect(repository.settingsReads, 2);
+      expect(rescheduled.count, 0);
+      expect(reservations.containsKey(_preId(d1)), isFalse);
+    });
+
+    test('② 同じ順番で d1 を 15:00 → 9:00 に変えたら、最後の d1 は 8:30', () async {
+      final gate = Completer<void>();
+      repository.replaceGate = gate;
+      final confirming = confirm({d1: early});
+      await waitUntil(() => repository.replaceCalls == 1);
+
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repository.settingsReads, 1);
+
+      gate.complete();
+      await confirming;
+      await rescheduling;
+
+      expect(reservations[_preId(d1)], at(d1, 8, 30));
+    });
+
+    test('確定が R を待つ順番：R が終わるまで書かず、最後の予約は確定の内容（休み）', () async {
+      final gate = Completer<void>();
+      repository.settingsGate = gate;
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await waitUntil(() => repository.settingsReads == 1);  // R は確定の前のシフトを読もうとしている
+
+      final confirming = confirm({d1: dayOff});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repository.replaceCalls, 0);
+
+      gate.complete();
+      final rescheduled = await rescheduling;
+      await confirming;
+
+      expect(rescheduled.count, 1);  // R は確定の前の d1 を登録した
+      expect(reservations.containsKey(_preId(d1)), isFalse);  // そのあと確定が取り消した
+    });
+
+    test('確定が R を待つ順番：時刻を変えたなら、最後の予約は新しい時刻', () async {
+      final gate = Completer<void>();
+      repository.settingsGate = gate;
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await waitUntil(() => repository.settingsReads == 1);
+
+      final confirming = confirm({d1: early});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repository.replaceCalls, 0);
+
+      gate.complete();
+      await rescheduling;
+      await confirming;
+
+      expect(reservations[_preId(d1)], at(d1, 8, 30));
+    });
+
+    test('確定がロックの中で設定を読めなくても、次の R は走る', () async {
+      final gate = Completer<void>();
+      repository
+        ..settingsGate = gate
+        ..failNextSettings = true;
+      final confirming = confirm({d1: dayOff});
+      await waitUntil(() => repository.settingsReads == 1);
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+
+      gate.complete();
+      final confirmed = await confirming;
+      final rescheduled = await rescheduling;
+
+      expect(confirmed.status, ConfirmShiftsStatus.settingsReadFailed);
+      expect(rescheduled.readFailed, isFalse);
+      expect(rescheduled.count, 1);
+      expect(reservations[_preId(d1)], at(d1, 14, 30));  // 確定していないので d1 はそのまま
+    });
+
+    test('確定がロックの中で DB に書けなくても、次の R は走る', () async {
+      final gate = Completer<void>();
+      repository
+        ..replaceGate = gate
+        ..replaceError = Exception('disk full');
+      final confirming = confirm({d1: dayOff});
+      await waitUntil(() => repository.replaceCalls == 1);
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+
+      gate.complete();
+      final confirmed = await confirming;
+      final rescheduled = await rescheduling;
+
+      expect(confirmed.status, ConfirmShiftsStatus.saveFailed);
+      expect(rescheduled.count, 1);
+      expect(reservations[_preId(d1)], at(d1, 14, 30));
+    });
+
+    test('ロック待ちの R を共有する呼び出しと確定が混ざっても、確定のあとの R は確定後のシフトで登録する', () async {
+      // R0 が古いシフトを読もうとしている → 確定が並ぶ → R1・R2 が並ぶ（R1 と R2 は共有）
+      final gate = Completer<void>();
+      repository.settingsGate = gate;
+      final r0 = PreAlarmRescheduleService.reschedule();
+      await waitUntil(() => repository.settingsReads == 1);
+      final confirming = confirm({d1: early});
+      final r1 = PreAlarmRescheduleService.reschedule();
+      final r2 = PreAlarmRescheduleService.reschedule();
+      expect(identical(r1, r2), isTrue);
+      expect(identical(r0, r1), isFalse);
+
+      gate.complete();
+      await r0;
+      await confirming;
+      final rescheduled = await r1;
+
+      expect(repository.settingsReads, 3);  // R0・確定・R1
+      expect(rescheduled.count, 1);
+      expect(reservations[_preId(d1)], at(d1, 8, 30));
+    });
+
+    test('G1：onSaved の中では isHeldHere が false で、待たずに始めた run も StateError にならず確定のあとに走る', () async {
+      bool? heldInOnSaved;
+      bool? laterSawSchedule;
+      late Future<int> later;
+
+      final result = await ConfirmShiftsService.confirm(
+        repository: repository,
+        patternMap: {d1: early},
+        onSaved: () {
+          heldInOnSaved = PreAlarmLock.isHeldHere;
+          later = PreAlarmLock.run('onSaved のあと', () async {
+            laterSawSchedule = events.contains('schedule:${_preId(d1)}');
+            return 1;
+          });
+        },
+      );
+
+      expect(result.status, ConfirmShiftsStatus.saved);
+      expect(heldInOnSaved, isFalse);
+      expect(await later, 1);
+      expect(laterSawSchedule, isTrue);  // 確定の登録が終わってから走った
+    });
   });
 }

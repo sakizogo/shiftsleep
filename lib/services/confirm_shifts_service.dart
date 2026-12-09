@@ -5,6 +5,13 @@
 // → 新しい出勤日の pre を登録する
 // 知らせる（SnackBar）・画面を戻すのは呼び出し元。結果は ConfirmShiftsResult で返す
 // N239 3/5：print は debugPrint に変えた（文言は同じ。release では N26 で print・debugPrint とも止めている）
+// N239 4/5：設定の読み込みから登録のループまでを PreAlarmLock の中で実行する
+//   reschedule と同時に走ると、reschedule が確定の前のシフトを読んで確定のあとに登録し直し、
+//   休みにした日の pre が鳴る・時刻を変えた日の pre が古い時刻に戻るため
+//   G1：onSaved は、confirm を呼んだときの Zone で呼ぶ（ロックの Zone で呼ぶと、onSaved から待たずに始まる処理が
+//   確定の印を持ったまま動き、そこからロックを使うと、確定がまだ持っている間は入れ子と判定されるため）
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftsleep/constants/calendar_range.dart';
@@ -12,6 +19,7 @@ import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';  // N239 4/5
 import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 4/5
 
@@ -39,11 +47,34 @@ class ConfirmShiftsService {
 
   /// patternMap と有休・半休の差分（vacationChanges）で DB を書き直し、書けたら pre を取り消し・登録する
   /// onSaved：DB に書けた直後、アラームの前に呼ぶ（N140：未確定をなくす）。同期で終わるものを渡す
+  /// N239 4/5：PreAlarmLock の中で実行する（ロックの外から呼ぶ。前の処理が終わるまで待つ）
   static Future<ConfirmShiftsResult> confirm({
     required ShiftRepository repository,
     required Map<DateTime, ShiftPatternModel?> patternMap,
     List<({DateTime date, double? days})> vacationChanges = const [],
     VoidCallback? onSaved,
+  }) {
+    // G1：ロックに入る前に取る（onSaved はこの Zone で呼ぶ。Zone.root はテストの FakeAsync から外れるため使わない）
+    final callerZone = Zone.current;
+    return PreAlarmLock.run(
+      'confirm',
+      () => _confirmInLock(
+        repository: repository,
+        patternMap: patternMap,
+        vacationChanges: vacationChanges,
+        onSaved: onSaved,
+        callerZone: callerZone,
+      ),
+    );
+  }
+
+  /// N239 4/5：confirm の中身（ロックの中で実行する）
+  static Future<ConfirmShiftsResult> _confirmInLock({
+    required ShiftRepository repository,
+    required Map<DateTime, ShiftPatternModel?> patternMap,
+    required List<({DateTime date, double? days})> vacationChanges,
+    required VoidCallback? onSaved,
+    required Zone callerZone,
   }) async {
     // ✅ ShiftPre: 出勤前アラームの設定値を1回だけ取得（行がなければ既定の30分）
     // N118：読めなかったら確定ごとやめる（シフト・アラームには触らず、未確定は ShiftDraftStore に残る）
@@ -71,7 +102,9 @@ class ConfirmShiftsService {
     }
 
     debugPrint('✅ DB保存完了');
-    onSaved?.call();  // N140：アラームの結果に関係なく、DB に書けたら未確定はなくなる
+    // N140：アラームの結果に関係なく、DB に書けたら未確定はなくなる
+    // G1：confirm を呼んだときの Zone で呼ぶ（ロックの印を持たせない）
+    if (onSaved != null) callerZone.run(onSaved);
 
     // N117：古い行の日の pre を取り消し、新しい出勤日の pre を登録する（どちらも今日〜CalendarRange の終わり）
     // N180 3/3：昨日から（前日の欄の 0:00〜4:59 開始の pre は今日鳴ることがあるため）
