@@ -47,6 +47,9 @@ class _FakeShiftRepository extends ShiftRepository {
   Completer<void>? settingsGate;  // 次に設定を読む 1 回だけ、ここで止める
   bool failNextSettings = false;  // 次に設定を読む 1 回だけ、止めたあとで失敗する
   Completer<void>? replaceGate;  // replaceAllShifts の、行を差し替える前に止める
+  // reschedule はシフトを読んでからパターンを読むので、ここで止めると「古いシフトを読んで、まだ登録していない」R になる
+  int patternsReads = 0;  // getAllPatterns を読み始めた回数
+  Completer<void>? patternsGate;  // 次に getAllPatterns を読む 1 回だけ、ここで止める
 
   @override
   Future<AppSettings?> getAppSettings(String userId) async {
@@ -103,7 +106,13 @@ class _FakeShiftRepository extends ShiftRepository {
   }
 
   @override
-  Future<List<ShiftPatternModel>> getAllPatterns() async => patterns;
+  Future<List<ShiftPatternModel>> getAllPatterns() async {
+    patternsReads++;
+    final gate = patternsGate;
+    patternsGate = null;
+    if (gate != null) await gate.future;
+    return patterns;
+  }
 }
 
 void main() {
@@ -117,6 +126,7 @@ void main() {
   late Set<int> failCancelIds;  // この ID の取り消しでネイティブが失敗する（cancelPreAlarm は false）
   late bool failNotificationCancel;  // 通知の取り消しで例外（cancelPreAlarm が例外を投げる）
   late Map<int, int> reservations;  // N239 4/5：最後に残っている予約（ID → 鳴る時刻）
+  late List<({int id, int atMs})> scheduleLog;  // N239 4/5：登録できた予約を順番に（あとから古い時刻で上書きしていないかを見る）
 
   final real = DateTime.now();
   final twoDaysAgo = DateTime(real.year, real.month, real.day - 2);
@@ -163,6 +173,7 @@ void main() {
     repository = _FakeShiftRepository()..patterns = [work, early];
     PreAlarmRescheduleService.shiftRepositoryForTest = repository;  // N239 4/5：reschedule も同じ DB を読む
     reservations = {};
+    scheduleLog = [];
     PreAlarmRescheduleService.savedAlarmIdsForTest = () async => reservations.keys.toList()..sort();
     events = [];
     scheduledAtMs = {};
@@ -182,6 +193,7 @@ void main() {
         scheduledAtMs[id] = args['timestampMs'] as int;
         scheduledSound[id] = args['selectedAlarmSound'] as String;
         reservations[id] = args['timestampMs'] as int;
+        scheduleLog.add((id: id, atMs: args['timestampMs'] as int));
       } else if (call.method == 'cancelAlarmWithAlarmManager') {
         events.add('cancel:$id');
         if (failCancelIds.contains(id)) throw PlatformException(code: 'CANCEL_FAILED');
@@ -412,39 +424,43 @@ void main() {
       expect(reservations[_preId(d1)], at(d1, 8, 30));
     });
 
+    // 次の 3 件は、R を「確定の前のシフトを読んで、まだ登録していない」ところ（getAllPatterns）で止める
+    // ロックがないと、確定が取り消し・登録したあとに R が古い d1 を登録し直すので、最後の予約で分かる
+    // 途中の確かめ（replaceCalls）は、最後の予約の確かめのあとに見る（ロックがないときに、先にそちらで落ちないように）
     test('確定が R を待つ順番：R が終わるまで書かず、最後の予約は確定の内容（休み）', () async {
       final gate = Completer<void>();
-      repository.settingsGate = gate;
+      repository.patternsGate = gate;
       final rescheduling = PreAlarmRescheduleService.reschedule();
-      await waitUntil(() => repository.settingsReads == 1);  // R は確定の前のシフトを読もうとしている
+      await waitUntil(() => repository.patternsReads == 1);  // R は確定の前のシフト（d1 は出勤）を読んだ
 
       final confirming = confirm({d1: dayOff});
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(repository.replaceCalls, 0);
+      final replaceCallsWhileRWaiting = repository.replaceCalls;
 
       gate.complete();
-      final rescheduled = await rescheduling;
+      await rescheduling;
       await confirming;
 
-      expect(rescheduled.count, 1);  // R は確定の前の d1 を登録した
-      expect(reservations.containsKey(_preId(d1)), isFalse);  // そのあと確定が取り消した
+      expect(reservations.containsKey(_preId(d1)), isFalse);  // 休みにした d1 は最後の予約に残らない
+      expect(replaceCallsWhileRWaiting, 0);  // R が終わるまで確定は書かなかった
     });
 
     test('確定が R を待つ順番：時刻を変えたなら、最後の予約は新しい時刻', () async {
       final gate = Completer<void>();
-      repository.settingsGate = gate;
+      repository.patternsGate = gate;
       final rescheduling = PreAlarmRescheduleService.reschedule();
-      await waitUntil(() => repository.settingsReads == 1);
+      await waitUntil(() => repository.patternsReads == 1);
 
       final confirming = confirm({d1: early});
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(repository.replaceCalls, 0);
+      final replaceCallsWhileRWaiting = repository.replaceCalls;
 
       gate.complete();
       await rescheduling;
       await confirming;
 
       expect(reservations[_preId(d1)], at(d1, 8, 30));
+      expect(replaceCallsWhileRWaiting, 0);
     });
 
     test('確定がロックの中で設定を読めなくても、次の R は走る', () async {
@@ -485,25 +501,33 @@ void main() {
     });
 
     test('ロック待ちの R を共有する呼び出しと確定が混ざっても、確定のあとの R は確定後のシフトで登録する', () async {
-      // R0 が古いシフトを読もうとしている → 確定が並ぶ → R1・R2 が並ぶ（R1 と R2 は共有）
+      // R0 が古いシフトを読んで止まっている → 確定が並ぶ → R1・R2 が並ぶ（R1 と R2 は共有）
       final gate = Completer<void>();
-      repository.settingsGate = gate;
+      repository.patternsGate = gate;
       final r0 = PreAlarmRescheduleService.reschedule();
-      await waitUntil(() => repository.settingsReads == 1);
+      await waitUntil(() => repository.patternsReads == 1);
       final confirming = confirm({d1: early});
       final r1 = PreAlarmRescheduleService.reschedule();
       final r2 = PreAlarmRescheduleService.reschedule();
       expect(identical(r1, r2), isTrue);
       expect(identical(r0, r1), isFalse);
+      // 確定が先に進めるなら進ませてから R0 を動かす（ロックがあれば、確定は R0 を待っている）
+      await Future<void>.delayed(const Duration(milliseconds: 20));
 
       gate.complete();
       await r0;
       await confirming;
       final rescheduled = await r1;
 
+      expect(reservations[_preId(d1)], at(d1, 8, 30));
+      // 最後の予約は、ロックがなくても R1 が確定後のシフトで登録し直すので 8:30 になる。
+      // そのため、確定が 8:30 で登録したあとに、古い 14:30 で登録し直していないことも見る
+      final d1Log = [for (final entry in scheduleLog) if (entry.id == _preId(d1)) entry.atMs];
+      final firstNew = d1Log.indexOf(at(d1, 8, 30));
+      expect(firstNew, isNot(-1));
+      expect(d1Log.sublist(firstNew), everyElement(at(d1, 8, 30)));
       expect(repository.settingsReads, 3);  // R0・確定・R1
       expect(rescheduled.count, 1);
-      expect(reservations[_preId(d1)], at(d1, 8, 30));
     });
 
     test('G1：onSaved の中では isHeldHere が false で、待たずに始めた run も StateError にならず確定のあとに走る', () async {
