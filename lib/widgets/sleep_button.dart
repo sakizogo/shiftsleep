@@ -132,6 +132,12 @@ class _SleepButtonState extends State<SleepButton>
         return;
       }
 
+      // N258 2/5（D2）：眠るので、起きて取り消した pre の記録を消す（アラームの ON / OFF にかかわらず）
+      // OFF のまま眠り、睡眠中に ON に戻したときの登録し直しで、保険の pre（N19）が入らなくならないように
+      // 記録を保存できてから消す（保存に失敗して起きたままなら、取り消した pre を戻さないよう記録を残す）
+      // 消せなくても流れは止めない（forgetWakeCancelledPre は例外を投げない）
+      await WakeAlarmRegistrationService.forgetWakeCancelledPre();
+
       // ✨ Step 7：isAlarmEnabled が true の場合のみアラームをセット
       // N19：手動起床と今日の出勤前アラームから、登録するものを決める（手動が早ければ 2 本）
       String? alarmWarning;  // N118：設定・シフトを読めなかったときの ⚠️（「💤 睡眠中」のあとに出す）
