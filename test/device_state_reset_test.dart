@@ -111,6 +111,7 @@ Map<String, Object> _restoredPrefs() => {
       'alarm_permission_intro_shown': true,
       'exact_alarm_granted_last': true,
       'shiftsleep_review_unlocked': true,
+      'wake_cancelled_pre': '{"date":"2026-11-08","preAtMs":1762560000000}',  // N258 5/5
       'is_alarm_enabled': true,
       'alarm_volume_percent': 80,
       'shiftsleep_manual_wake_daily': true,
@@ -137,6 +138,7 @@ void main() {
       'alarm_permission_intro_shown',
       'exact_alarm_granted_last',
       'shiftsleep_review_unlocked',
+      'wake_cancelled_pre',  // N258 5/5
     ];
     const settingKeys = [
       'is_alarm_enabled',
@@ -356,9 +358,39 @@ void main() {
       expect(store.hasKey('alarm_permission_intro_shown'), isTrue);
       expect(store.hasKey('exact_alarm_granted_last'), isTrue);
       expect(store.hasKey('shiftsleep_review_unlocked'), isTrue);
+      expect(store.hasKey('wake_cancelled_pre'), isTrue);  // N258 5/5
       expect(calls, ['cancelAll', 'reschedule']);
       expect(result.markerCleared, isFalse);
       expect(result.recordDeleted, isTrue);
+    });
+
+    // N258 5/5：reschedule は起きて取り消した pre の記録を読むので、呼ばれる前に片付いている必要がある
+    test('起きて取り消した pre の記録は、登録し直す時点で backupRestore なら消え、dataImport なら残る', () async {
+      final seen = <DeviceStateResetReason, bool>{};
+      for (final reason in DeviceStateResetReason.values) {
+        useStore(_restoredPrefs());
+        repository.records['sleeping'] = _inProgress('sleeping', start);
+        await DeviceStateReset.run(
+          reason,
+          deps: DeviceStateResetDeps(
+            prefs: SharedPreferences.getInstance,
+            repository: repository,
+            cancelAllSavedAlarms: () async => true,
+            isAlarmEnabled: () async => true,
+            isExactAlarmGranted: () async => true,
+            reschedule: () async {
+              seen[reason] = store.hasKey('wake_cancelled_pre');
+              return _rescheduled(count: 3);
+            },
+            clearRestoreMarker: () async => true,
+            now: () => now,
+          ),
+        );
+      }
+      expect(seen, {
+        DeviceStateResetReason.backupRestore: false,
+        DeviceStateResetReason.dataImport: true,
+      });
     });
 
     test('1 回目に消せなかったキーだけもう一度消し、消せたら ⚠️ は出さない', () async {

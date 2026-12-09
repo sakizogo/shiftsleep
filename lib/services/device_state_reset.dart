@@ -28,6 +28,7 @@ import 'package:shiftsleep/services/review_unlock.dart';
 import 'package:shiftsleep/services/sleep_plan_settings_service.dart';
 import 'package:shiftsleep/services/sleep_preference_service.dart';
 import 'package:shiftsleep/services/sleep_style_preference_service.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 5/5
 import 'package:shiftsleep/services/wake_up_service.dart';
 
 /// 片付けの理由
@@ -53,11 +54,14 @@ const List<String> _inProgressStateKeys = [
 ];
 
 /// backupRestore のときだけ消すキー（今の端末のものなので、dataImport では残す）
-/// 許可の説明を出したか・前回の許可の状態・審査用の解放
+/// 許可の説明を出したか・前回の許可の状態・審査用の解放・起きて取り消した pre（N258 5/5）
+/// 起きて取り消した pre：前の端末の記録が残ると、新しい端末でその pre だけ登録し直されないため消す。
+/// dataImport では今の端末で起きた記録なので残す（読み込みのあとの登録し直しで戻さないため）
 const List<String> _deviceOnlyKeys = [
   alarmPermissionIntroShownKey,
   exactAlarmGrantedLastKey,
   reviewUnlockedKey,
+  wakeCancelledPreKey,
 ];
 
 /// どちらの理由でも残すキー（記録・設定として引き継ぐもの）
