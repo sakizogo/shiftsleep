@@ -8,11 +8,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';
 
 const _alarmChannel = MethodChannel('com.sakizoapps.shiftsleep/alarm');
 const _notificationChannel = MethodChannel('dexterous.com/flutter/local_notifications');
@@ -236,4 +238,110 @@ void main() {
     expect(scheduledIds, [_id(d1, 1)]);
     expect(result.errorCode, 'SCHEDULE_FAILED');
   });
+
+  // N258 3/5：「起きる」で取り消した pre（欄の日付・鳴る時刻が同じもの）は登録し直さない
+  group('起きて取り消した pre', () {
+    DateTime at(DateTime date, int hour, int minute) => DateTime(date.year, date.month, date.day, hour, minute);
+
+    /// 欄 date・鳴る時刻 preAt を、起きて取り消したという記録
+    String memoryOf(DateTime date, DateTime preAt) => encodeWakeCancelledPre((date: date, preAt: preAt));
+
+    test('同じ日・同じ時刻の pre は登録せず、ほかの日は登録する（件数にも ⚠️ にも入れない）', () async {
+      repository.rows = [row(d1, 'work'), row(d2, 'work')];
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memoryOf(d1, at(d1, 14, 30))});
+
+      final result = await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d2, 1)]);
+      expect(result.count, 1);
+      expect(result.errorCode, isNull);
+      expect(result.readFailed, isFalse);
+    });
+
+    test('鳴る時刻が違えば登録する（起きたあとに分数を変えた。D3）', () async {
+      repository.minutes = 60;  // 鳴る時刻は 14:00 になる
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memoryOf(d1, at(d1, 14, 30))});
+
+      final result = await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d1, 1)]);
+      expect(result.count, 1);
+    });
+
+    test('日が違えば登録する', () async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memoryOf(d2, at(d1, 14, 30))});
+
+      await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d1, 1)]);
+    });
+
+    test('記録が過ぎていれば無視して登録する', () async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memoryOf(yesterday, at(yesterday, 8, 30))});
+
+      await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d1, 1)]);
+    });
+
+    test('記録が壊れていれば、今までどおり登録し、⚠️ も出さない', () async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: '{"date":'});
+
+      final result = await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d1, 1)]);
+      expect(result.count, 1);
+      expect(result.errorCode, isNull);
+      expect(result.readFailed, isFalse);
+    });
+
+    test('記録を読めなければ、今までどおり登録し、⚠️ も出さない', () async {
+      SharedPreferencesStorePlatform.instance = _ThrowingReadStore();
+      SharedPreferences.resetStatic();
+
+      final result = await PreAlarmRescheduleService.reschedule();
+
+      expect(scheduledIds, [_id(d1, 1)]);
+      expect(result.count, 1);
+      expect(result.errorCode, isNull);
+      expect(result.readFailed, isFalse);
+    });
+
+    test('掃除との関係：控えにその日の pre があっても、取り消しも登録もしない', () async {
+      savedIds = [_id(d1, 1)];
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memoryOf(d1, at(d1, 14, 30))});
+
+      final result = await PreAlarmRescheduleService.reschedule();
+
+      expect(cancelledIds, isEmpty);
+      expect(scheduledIds, isEmpty);
+      expect(result.count, 0);
+      expect(result.errorCode, isNull);
+    });
+
+    test('reschedule のあとも記録は残す（消すのは「今から寝る」）', () async {
+      final memory = memoryOf(d1, at(d1, 14, 30));
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memory});
+
+      await PreAlarmRescheduleService.reschedule();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(wakeCancelledPreKey), memory);
+    });
+  });
+}
+
+/// N258 3/5：読み込み（getAll）で例外を投げるストア
+class _ThrowingReadStore extends SharedPreferencesStorePlatform {
+  @override
+  Future<Map<String, Object>> getAll() async => throw PlatformException(code: 'READ_FAILED');
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async => true;
+
+  @override
+  Future<bool> remove(String key) async => true;
+
+  @override
+  Future<bool> clear() async => true;
 }

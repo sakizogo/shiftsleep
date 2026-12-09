@@ -5,7 +5,9 @@
 // 知らせるのは呼び出し元。アラームが OFF かどうかも呼び出し元で確かめる
 // （scheduleAlarmForShift は OFF だと成功扱いの null を返し、件数を誤って数えるため）
 // N257 4/5：登録する前に、控えにある pre のうち DB の出勤日でない日の分を取り消す（掃除）
+// N258 3/5：「起きる」で取り消した pre（欄の日付・鳴る時刻が同じもの）は登録し直さない
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftsleep/constants/calendar_range.dart';
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
@@ -15,6 +17,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
 import 'package:shiftsleep/services/pre_alarm_cleanup.dart';
 import 'package:shiftsleep/services/shift_load.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 3/5
 
 /// 登録し直した結果
 /// - count：登録できた件数
@@ -108,8 +111,17 @@ class PreAlarmRescheduleService {
     if (!readFailed && keepDates != null) {
       if (!await _cleanUpStalePreAlarms(shiftRepository, keepDates)) codes.add('SCHEDULE_FAILED');
     }
+    // N258 3/5：起きて取り消した pre は登録しない（見送りは codes に入れない＝件数にも ⚠️ にも入れない）
+    // 記録を読めない・壊れているときは null（今までどおり登録する）。過ぎた記録は消さない（読む側が無視する）
+    var skippedByWake = 0;
     if (!readFailed) {
+      final wakeCancelled = targets.isEmpty ? null : await _readWakeCancelledPre();
       for (final target in targets) {
+        if (isPreCancelledOnWake(wakeCancelled, target.date, target.preAt, now)) {
+          debugPrint('⏭️ [PreAlarmReschedule] 起きて取り消した pre のため登録しません（欄 ${target.date}、鳴る ${target.preAt}）');
+          skippedByWake++;
+          continue;
+        }
         try {
           // N180 3/3：pre だけを、実際の開始（startAt）から登録する（確定と同じ）。ID は登録した日
           codes.add(await AlarmService.schedulePreAlarm(
@@ -125,13 +137,32 @@ class PreAlarmRescheduleService {
       }
     }
     final result = summarizeRescheduleResults(codes);
-    debugPrint('🔔 [PreAlarmReschedule] pre を ${result.count}/${targets.length}件 登録し直しました（音: $selectedAlarmSound、エラー: ${result.errorCode}）');
+    debugPrint('🔔 [PreAlarmReschedule] pre を ${result.count}/${targets.length - skippedByWake}件 登録し直しました'
+        '（起床で見送り $skippedByWake件、音: $selectedAlarmSound、エラー: ${result.errorCode}）');
     return (
       count: result.count,
       errorCode: result.errorCode,
       readFailed: readFailed,
       alarmDisabled: minutesBefore <= 0,
     );
+  }
+
+  /// N258 3/5：起きて取り消した pre の記録（wakeCancelledPreKey）を読む
+  /// 記録がない・壊れている・読めない（例外）→ null（呼び出し元は今までどおり登録する）。例外は外に出さない
+  static Future<WakeCancelledPre?> _readWakeCancelledPre() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(wakeCancelledPreKey);
+      if (raw == null) return null;
+      final memory = decodeWakeCancelledPre(raw);
+      if (memory == null) {
+        debugPrint('⚠️ [PreAlarmReschedule] 起きて取り消した pre の記録が壊れていたため無視します');
+      }
+      return memory;
+    } catch (e) {
+      debugPrint('❌ [PreAlarmReschedule] 起きて取り消した pre の記録を読めませんでした（今までどおり登録します）: $e');
+      return null;
+    }
   }
 
   /// N257 4/5：控えにある pre のうち、keepDates に入らない日の分を取り消す
