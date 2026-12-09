@@ -7,6 +7,10 @@
 //   3. backupRestore なら目印を消す（キーを消し終えた時点。このあとの失敗でも、キーが残っても目印は残さない）
 //   4. 進行中の睡眠の記録を消す（N142 の形に合うときだけ）
 //   5. アラームを登録し直す（cancelAllSavedAlarms のあと、ON かつ「アラームとリマインダー」が許可されていれば reschedule）
+//      N239 5c：5 の全体（全取り消し → ON の確認 → 許可の確認 → 登録し直し）を 1 つの PreAlarmLock の中で行う
+//      （全取り消しと登録し直しの間に、確定・reschedule・分数の変更が入ると、それらが登録した pre を
+//        取り消したまま残したり、古いシフト・分数で登録し直したりするため）。登録し直しは rescheduleInLock を使う
+//      1〜4（キー・目印・記録の片付け）はロックの外
 // - 例外は外に出さず debugPrint だけ。文言に $e は入れない
 // - prefs・DB・アラーム・許可・目印は DeviceStateResetDeps で差し替えられる（テスト用）
 import 'dart:io' show Platform;
@@ -23,6 +27,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/manual_wake_service.dart';
 import 'package:shiftsleep/services/medical_consult_dismiss_store.dart';
 import 'package:shiftsleep/services/orphan_sleep_record_service.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';  // N239 5c
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
 import 'package:shiftsleep/services/review_unlock.dart';
 import 'package:shiftsleep/services/sleep_plan_settings_service.dart';
@@ -197,7 +202,7 @@ class DeviceStateResetDeps {
         cancelAllSavedAlarms: AlarmService.cancelAllSavedAlarms,
         isAlarmEnabled: AlarmService.isAlarmEnabled,
         isExactAlarmGranted: _isExactAlarmGranted,
-        reschedule: PreAlarmRescheduleService.reschedule,
+        reschedule: PreAlarmRescheduleService.rescheduleInLock,  // N239 5c：_reschedule のロックの中で呼ぶ
         clearRestoreMarker: AlarmService.clearRestoreMarker,
         now: DateTime.now,
       );
@@ -331,14 +336,17 @@ class DeviceStateReset {
   }
 
   /// 控えを取り消してから、ON かつ許可ありなら出勤前アラームを登録し直す
+  /// N239 5c：全体を 1 つの PreAlarmLock の中で行う（前の処理が終わるまで待つ）。ロックの中の例外も failed
   static Future<DeviceStateAlarmOutcome> _reschedule(DeviceStateResetDeps d) async {
     try {
-      if (!await d.cancelAllSavedAlarms()) {
-        debugPrint('⚠️ [DeviceStateReset] 控えの予約を全部は取り消せませんでした（登録し直しは続けます）');
-      }
-      if (!await d.isAlarmEnabled()) return DeviceStateAlarmOutcome.alarmOff;
-      if (!await d.isExactAlarmGranted()) return DeviceStateAlarmOutcome.notGranted;
-      return deviceStateAlarmOutcomeOf(await d.reschedule());
+      return await PreAlarmLock.run('deviceStateReset', () async {
+        if (!await d.cancelAllSavedAlarms()) {
+          debugPrint('⚠️ [DeviceStateReset] 控えの予約を全部は取り消せませんでした（登録し直しは続けます）');
+        }
+        if (!await d.isAlarmEnabled()) return DeviceStateAlarmOutcome.alarmOff;
+        if (!await d.isExactAlarmGranted()) return DeviceStateAlarmOutcome.notGranted;
+        return deviceStateAlarmOutcomeOf(await d.reschedule());
+      });
     } catch (e) {
       debugPrint('❌ [DeviceStateReset] アラームを登録し直せませんでした: $e');
       return DeviceStateAlarmOutcome.failed;

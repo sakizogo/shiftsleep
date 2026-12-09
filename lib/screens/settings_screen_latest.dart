@@ -18,7 +18,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/daily_wake_toggle.dart';  // N147
 import 'package:shiftsleep/services/next_shift.dart';  // N180 3/3
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
-import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
+import 'package:shiftsleep/services/pre_minutes_change_service.dart';  // N239 5a
 import 'package:shiftsleep/services/premium_service.dart';
 import 'package:shiftsleep/services/settings_load_state.dart';  // N118 2/4 2c
 import 'package:shiftsleep/providers/sleep_provider.dart';
@@ -1662,50 +1662,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     print('✅ Step 6️⃣ すべて完了！');
   }
 
-  // N125：分数が変わっていてアラームが ON なら、DB の今日〜CalendarRange の終わりの pre を取り消し、
+  // N125：分数が変わっていてアラームが ON なら、DB の昨日〜CalendarRange の終わりの pre を取り消し、
   //    新しい分数が 1 以上なら登録し直す。main には触らない。分数が同じ・OFF なら none
-  //    先にシフトの行を読み、読めなければ何も取り消さない（取り消したのに登録できなかった、を防ぐ）
-  Future<({PreMinutesAction action, int count, String? errorCode, bool readFailed})> _applyPreMinutesChange(
+  //    N239 5a：中身は PreMinutesChangeService.apply に移した（動きは同じ）
+  Future<PreMinutesChangeResult> _applyPreMinutesChange(
     int oldMinutes,
     int newMinutes,
-  ) async {
-    const none = (action: PreMinutesAction.none, count: 0, errorCode: null, readFailed: false);
-    final action = preMinutesAction(oldMinutes, newMinutes);
-    if (action == PreMinutesAction.none) return none;
-    if (!await AlarmService.isAlarmEnabled()) {
-      debugPrint('🔕 [Settings] アラームOFFのため、分数の変更（$oldMinutes→$newMinutes分）で pre は合わせません');
-      return none;
-    }
-
-    final now = DateTime.now();
-    // N180 3/3：昨日の欄から（前日の欄の 0:00〜4:59 開始の pre は今日鳴ることがあるため）
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    final List<DateTime> cancelDates;
-    try {
-      final rows = await _shiftRepository.getShiftsForDateRange(yesterday, CalendarRange.lastDate);
-      cancelDates = preAlarmCancelDates(rows, yesterday, CalendarRange.lastDate);
-    } catch (e) {
-      debugPrint('❌ [Settings] 分数の変更：シフトを読めなかったため、pre は取り消しません: $e');
-      return (action: action, count: 0, errorCode: null, readFailed: true);
-    }
-
-    // N257 5/5（N237）：false（取り消しの失敗）も例外も数える（1 日失敗しても最後まで続ける）
-    final cancelFailedDays = await cancelPreAlarmsCountingFailures(cancelDates, AlarmService.cancelPreAlarm);
-    final cancelFailed = cancelFailedDays > 0;
-    if (cancelFailed) debugPrint('❌ [Settings] 分数の変更：pre を $cancelFailedDays日分 取り消せませんでした');
-    debugPrint('🔕 [Settings] 分数の変更（$oldMinutes→$newMinutes分）：pre を ${cancelDates.length}日分 取り消しました（失敗あり: $cancelFailed）');
-
-    if (action == PreMinutesAction.cancelOnly) {
-      return (action: action, count: 0, errorCode: null, readFailed: cancelFailed);
-    }
-    final result = await PreAlarmRescheduleService.reschedule();
-    return (
-      action: action,
-      count: result.count,
-      errorCode: result.errorCode,
-      readFailed: result.readFailed || cancelFailed,
-    );
-  }
+  ) =>
+      PreMinutesChangeService.apply(oldMinutes, newMinutes, repository: _shiftRepository);
   // ============================================================================
   
   Future<void> _updateWakeUpTimeInProvider() async {

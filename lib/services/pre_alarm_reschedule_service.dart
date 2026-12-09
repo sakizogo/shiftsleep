@@ -6,6 +6,10 @@
 // （scheduleAlarmForShift は OFF だと成功扱いの null を返し、件数を誤って数えるため）
 // N257 4/5：登録する前に、控えにある pre のうち DB の出勤日でない日の分を取り消す（掃除）
 // N258 3/5：「起きる」で取り消した pre（欄の日付・鳴る時刻が同じもの）は登録し直さない
+// N239 2/5：PreAlarmLock の中で実行する（確定などと同時に走って、古いシフト・分数で登録し直さないため）
+//   - reschedule：ロックの外から呼ぶ。ロック待ちでまだ何も読んでいない実行があれば、それを共有する。
+//     読み始めた実行しかなければ、そのあとにもう 1 回走らせる（その間に来た呼び出しはその 1 回を共有する）
+//   - rescheduleInLock：ロックの中から呼ぶ（取り消し → 登録し直しを 1 つのロックで行う呼び出し元用）。共有しない
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftsleep/constants/calendar_range.dart';
@@ -16,6 +20,7 @@ import 'package:shiftsleep/services/alarm_reschedule.dart';
 import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
 import 'package:shiftsleep/services/pre_alarm_cleanup.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';  // N239 2/5
 import 'package:shiftsleep/services/shift_load.dart';
 import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 3/5
 
@@ -35,8 +40,13 @@ class PreAlarmRescheduleService {
     colorIndex: 0,
   );
 
-  /// 実行中の登録し直し（二重に走らせないため）
-  static Future<PreAlarmRescheduleResult>? _running;
+  /// N239 2/5：ロック待ちで、まだ何も読んでいない登録し直し（この間に呼ばれたら共有する）
+  /// ロックを取った直後（_reschedule を呼ぶ前）に、自分のときだけ null に戻す
+  static Future<PreAlarmRescheduleResult>? _pending;
+
+  /// N239 2/5：テストで、ロック待ちの登録し直しを忘れる（テストが途中で失敗しても次のテストに残さないため）
+  @visibleForTesting
+  static void resetForTest() => _pending = null;
 
   /// N257 4/5：テストで偽物の DB に差し替える（null なら本物）
   static ShiftRepository? _shiftRepositoryForTest;
@@ -53,16 +63,39 @@ class PreAlarmRescheduleService {
 
   /// DB の昨日〜CalendarRange の終わりの出勤日の pre を登録し直し、結果を返す（N180 3/3 で昨日から）
   /// 分数・音は DB から読み直す（行がなければ 30 分・'default'）。同じ ID で登録するので、登録済みの pre は上書きされる
-  /// 実行中にもう一度呼ばれたら、新しく走らせずに実行中の結果（同じ Future）を返す
+  /// N239 2/5：PreAlarmLock の中で実行する。ロックの外から呼ぶ
+  /// - ロック待ちでまだ何も読んでいない実行があれば、新しく走らせずにその結果（同じ Future）を返す
+  /// - 実行中（もう読み始めている）なら共有しない。そのあとにもう 1 回走らせ、その間の呼び出しはその 1 回を共有する
+  ///   （保存の前の分数・音を読んだ実行の結果を返さないため）
+  /// - ロックの中から呼ぶと、ロック待ちの実行を待って固まるため、debug では AssertionError。
+  ///   release では rescheduleInLock と同じく、待たずにそのまま実行する
   static Future<PreAlarmRescheduleResult> reschedule() {
-    final running = _running;
-    if (running != null) {
-      debugPrint('⏳ [PreAlarmReschedule] 実行中のため、実行中の結果を待ちます');
-      return running;
+    if (PreAlarmLock.isHeldHere) {
+      assert(false, 'PreAlarmRescheduleService.reschedule をロックの中から呼びました。rescheduleInLock を使ってください');
+      debugPrint('⚠️ [PreAlarmReschedule] ロックの中から reschedule が呼ばれたため、待たずにそのまま実行します');
+      return _reschedule();
     }
-    final future = _reschedule().whenComplete(() => _running = null);
-    _running = future;
+    final pending = _pending;
+    if (pending != null) {
+      debugPrint('⏳ [PreAlarmReschedule] ロック待ちの登録し直しがあるため、その結果を待ちます');
+      return pending;
+    }
+    late final Future<PreAlarmRescheduleResult> future;
+    // action はロックを取ってから（future に入れたあとで）走る
+    future = PreAlarmLock.run('reschedule', () {
+      // 読み始める：ここからあとの呼び出しは、この実行を共有せず次の 1 回にする
+      if (identical(_pending, future)) _pending = null;
+      return _reschedule();
+    });
+    _pending = future;
     return future;
+  }
+
+  /// N239 2/5：ロックの中から呼ぶ（取り消し → 登録し直しを 1 つのロックで行う呼び出し元用）
+  /// ロック待ちの実行とは共有せず、その場で実行する。ロックの外から呼ぶと debug では AssertionError
+  static Future<PreAlarmRescheduleResult> rescheduleInLock() {
+    assert(PreAlarmLock.isHeldHere, 'PreAlarmRescheduleService.rescheduleInLock はロックの中から呼んでください');
+    return _reschedule();
   }
 
   static Future<PreAlarmRescheduleResult> _reschedule() async {

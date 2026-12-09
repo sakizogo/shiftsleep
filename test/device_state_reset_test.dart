@@ -1,4 +1,6 @@
 // N222 3/4：端末ごとの状態の片付け（バックアップから戻ったとき・N209 で読み込んだとき）
+import 'dart:async';  // N239 5c
+
 import 'package:flutter/material.dart'
     show BuildContext, Builder, Colors, MaterialApp, Scaffold, ScaffoldMessenger, SizedBox, SnackBar;
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import 'package:shiftsleep/constants/colors.dart';  // N208
 import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/device_state_reset.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';  // N239 5c
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
 
 /// 端末のファイルの偽物。failKeys の削除は false、throwKeys の削除は例外、failOnceKeys の削除は 1 回目だけ false になり、
@@ -299,6 +302,8 @@ void main() {
       prefsFailures = 0;
     });
 
+    tearDown(PreAlarmLock.resetForTest);  // N239 5c
+
     DeviceStateResetDeps deps() => DeviceStateResetDeps(
           prefs: () async {
             if (prefsFailures > 0) {
@@ -581,6 +586,73 @@ void main() {
 
       expect(repository.deletedIds, ['sleeping']);
       expect(repository.records.containsKey('other'), isTrue);
+    });
+
+    // N239 5c：全取り消し → 登録し直しを PreAlarmLock の中で行う（確定・reschedule・分数の変更が間に入らない）
+    test('全取り消しと登録し直しは PreAlarmLock の中で呼ばれる（目印を消すのはロックの外）', () async {
+      final held = <String, bool>{};
+      await DeviceStateReset.run(
+        DeviceStateResetReason.backupRestore,
+        deps: DeviceStateResetDeps(
+          prefs: SharedPreferences.getInstance,
+          repository: repository,
+          cancelAllSavedAlarms: () async {
+            held['cancelAll'] = PreAlarmLock.isHeldHere;
+            return true;
+          },
+          isAlarmEnabled: () async => true,
+          isExactAlarmGranted: () async => true,
+          reschedule: () async {
+            held['reschedule'] = PreAlarmLock.isHeldHere;
+            return _rescheduled(count: 3);
+          },
+          clearRestoreMarker: () async {
+            held['clearMarker'] = PreAlarmLock.isHeldHere;
+            return true;
+          },
+          now: () => now,
+        ),
+      );
+
+      expect(held, {'clearMarker': false, 'cancelAll': true, 'reschedule': true});
+    });
+
+    test('ほかの処理がロックを持っている間は全取り消しを呼ばず、離すと取り消して登録し直す', () async {
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('ほかの処理', () => release.future);
+
+      final running = run();
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final callsWhileHeld = List.of(calls);
+
+      release.complete();
+      await holder;
+      final result = await running;
+
+      expect(callsWhileHeld, ['clearMarker']);  // 目印（ロックの外）までは進み、取り消しの前で待つ
+      expect(calls, ['clearMarker', 'cancelAll', 'reschedule']);
+      expect(result.alarmOutcome, DeviceStateAlarmOutcome.registered);
+    });
+
+    test('登録し直しが例外を投げても failed になり、ロックは離されて次の処理が走る', () async {
+      rescheduleError = StateError('reschedule failed');
+
+      final result = await run();
+      final next = await PreAlarmLock.run('次の処理', () async => PreAlarmLock.isHeldHere)
+          .timeout(const Duration(seconds: 1));
+
+      expect(result.alarmOutcome, DeviceStateAlarmOutcome.failed);
+      expect(result.messages.last.text, deviceStateRescheduleFailedText);
+      expect(next, isTrue);
+    });
+
+    test('本物の deps の reschedule は rescheduleInLock（ロックの中から呼ぶため）', () {
+      expect(
+        identical(DeviceStateResetDeps.real().reschedule, PreAlarmRescheduleService.rescheduleInLock),
+        isTrue,
+      );
     });
   });
 

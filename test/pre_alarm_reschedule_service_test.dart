@@ -3,6 +3,9 @@
 // DB は偽物（_FakeShiftRepository）、控えの ID は savedAlarmIdsForTest で差し替える
 // アラームの MethodChannel は偽物で、登録・取り消しの ID を記録する
 // 実際の時計で「過去」と判定されないよう、出勤日は明後日以降にする（「過ぎた出勤日」のテストだけ昨日）
+// N239 2/5：ロックと同時の呼び出しのテストは、設定の読み込みを settingsGate で止めて順番を作る
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -13,6 +16,7 @@ import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
+import 'package:shiftsleep/services/pre_alarm_lock.dart';
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
 import 'package:shiftsleep/services/wake_cancelled_pre.dart';
 
@@ -33,12 +37,23 @@ class _FakeShiftRepository extends ShiftRepository {
   bool failRead = false;  // 設定・シフト・パターンの最初の読み込み
   bool failDayRead = false;  // D8：1 日だけの読み直し
   void Function(DateTime date)? beforeDayRead;  // D8：1 日だけの読み直しの直前に呼ぶ（確定が割り込んだことにする）
+  int settingsReads = 0;  // N239 2/5：設定を読み始めた回数
+  Completer<void>? settingsGate;  // N239 2/5：分数を読んだあと、返す前にここで止める（読み始めた実行にする）
+  bool failNextSettingsRead = false;  // N239 2/5：次の 1 回だけ、止めたあとで失敗する
 
   @override
   Future<AppSettings?> getAppSettings(String userId) async {
+    settingsReads++;
     if (failRead) throw Exception('settings read failed');
+    final readMinutes = minutes;  // 止める前に読む（止めている間に変えても、この実行は古い分数を使う）
+    final gate = settingsGate;
+    if (gate != null) await gate.future;
+    if (failNextSettingsRead) {
+      failNextSettingsRead = false;
+      throw Exception('settings read failed (once)');
+    }
     final now = DateTime.now();
-    return AppSettings(id: 1, userId: userId, alarmTimeBeforeShift: minutes, createdAt: now, updatedAt: now);
+    return AppSettings(id: 1, userId: userId, alarmTimeBeforeShift: readMinutes, createdAt: now, updatedAt: now);
   }
 
   @override
@@ -68,6 +83,7 @@ void main() {
   late List<int> cancelledIds;  // 取り消しを試みた ID（失敗したものも含む）
   late Set<int> failCancelIds;
   late String? scheduleErrorCode;
+  late Map<int, int> scheduledAtMs;  // N239 2/5：ID ごとの、最後に登録した鳴る時刻（timestampMs）
 
   final real = DateTime.now();
   final yesterday = DateTime(real.year, real.month, real.day - 1);
@@ -105,6 +121,7 @@ void main() {
     cancelledIds = [];
     failCancelIds = {};
     scheduleErrorCode = null;
+    scheduledAtMs = {};
     SharedPreferences.setMockInitialValues({});
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_alarmChannel, (call) async {
@@ -113,6 +130,7 @@ void main() {
         final code = scheduleErrorCode;
         if (code != null) throw PlatformException(code: code);
         scheduledIds.add(id);
+        scheduledAtMs[id] = (call.arguments as Map)['timestampMs'] as int;
       } else if (call.method == 'cancelAlarmWithAlarmManager') {
         cancelledIds.add(id);
         if (failCancelIds.contains(id)) throw PlatformException(code: 'CANCEL_FAILED');
@@ -125,6 +143,8 @@ void main() {
   tearDown(() {
     PreAlarmRescheduleService.shiftRepositoryForTest = null;
     PreAlarmRescheduleService.savedAlarmIdsForTest = null;
+    PreAlarmRescheduleService.resetForTest();  // N239 2/5
+    PreAlarmLock.resetForTest();
   });
 
   test('DB を読めたら、出勤日でない日の pre を取り消し、出勤日の pre を登録する', () async {
@@ -327,6 +347,135 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(wakeCancelledPreKey), memory);
+    });
+  });
+
+  // N239 2/5：PreAlarmLock の中で実行し、ロック待ちの実行だけを共有する
+  group('ロックと同時の呼び出し', () {
+    /// 設定を n 回読み始めるまで待つ（止まったら失敗にする）
+    Future<void> waitForSettingsReads(int n) async {
+      for (var i = 0; i < 100 && repository.settingsReads < n; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(repository.settingsReads, n);
+    }
+
+    test('ロック待ちの間に 2 回呼ぶと同じ Future が返り、読むのは 1 回だけ', () async {
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('ほかの処理', () => release.future);
+
+      final first = PreAlarmRescheduleService.reschedule();
+      final second = PreAlarmRescheduleService.reschedule();
+      expect(identical(first, second), isTrue);
+
+      release.complete();
+      await holder;
+      final result = await first;
+
+      expect(repository.settingsReads, 1);
+      expect(scheduledIds, [_id(d1, 1)]);
+      expect(result.count, 1);
+    });
+
+    test('読み始めたあとの呼び出しは共有せず、もう 1 回走らせて新しい分数で登録する', () async {
+      final gate = Completer<void>();
+      repository.settingsGate = gate;
+      final first = PreAlarmRescheduleService.reschedule();
+      await waitForSettingsReads(1);  // 1 回目は 30 分を読んで止まっている
+      repository.settingsGate = null;
+
+      // 分数を保存して呼び直した、ということにする
+      repository.minutes = 60;
+      final second = PreAlarmRescheduleService.reschedule();
+      final third = PreAlarmRescheduleService.reschedule();
+      expect(identical(second, third), isTrue);
+      expect(identical(first, second), isFalse);
+
+      gate.complete();
+      final firstResult = await first;
+      final secondResult = await second;
+
+      expect(repository.settingsReads, 2);
+      expect(scheduledIds, [_id(d1, 1), _id(d1, 1)]);
+      // 最後の登録は 60 分前（15:00 開始 → 14:00）
+      expect(scheduledAtMs[_id(d1, 1)], DateTime(d1.year, d1.month, d1.day, 14).millisecondsSinceEpoch);
+      expect(firstResult.count, 1);
+      expect(secondResult.count, 1);
+    });
+
+    test('ほかの処理がロックを持っている間は読み始めず、そのあとのシフトで登録する', () async {
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('確定のつもり', () async {
+        await release.future;
+        repository.rows = [row(d2, 'work')];  // 確定で d1 を消し、d2 を出勤にした
+      });
+
+      final pending = PreAlarmRescheduleService.reschedule();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repository.settingsReads, 0);
+
+      release.complete();
+      await holder;
+      final result = await pending;
+
+      expect(scheduledIds, [_id(d2, 1)]);
+      expect(result.count, 1);
+    });
+
+    test('読み始めた 1 回目が読めなかった（readFailed）でも、次の呼び出しは走る', () async {
+      final gate = Completer<void>();
+      repository
+        ..settingsGate = gate
+        ..failNextSettingsRead = true;
+      final first = PreAlarmRescheduleService.reschedule();
+      await waitForSettingsReads(1);
+      repository.settingsGate = null;
+      final second = PreAlarmRescheduleService.reschedule();
+
+      gate.complete();
+      final firstResult = await first;
+      final secondResult = await second;
+
+      expect(firstResult.readFailed, isTrue);
+      expect(secondResult.readFailed, isFalse);
+      expect(secondResult.count, 1);
+      expect(scheduledIds, [_id(d1, 1)]);
+    });
+
+    test('rescheduleInLock：ロックの中から呼べて、ロック待ちの実行とは共有しない。外から呼ぶと AssertionError', () async {
+      expect(() => PreAlarmRescheduleService.rescheduleInLock(), throwsA(isA<AssertionError>()));
+
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('取り消し → 登録し直し', () async {
+        await release.future;
+        return PreAlarmRescheduleService.rescheduleInLock();
+      });
+      final pending = PreAlarmRescheduleService.reschedule();  // ロック待ち
+
+      release.complete();
+      final inLockResult = await holder;
+      expect(repository.settingsReads, 1);  // ロック待ちの実行はまだ読んでいない
+      final pendingResult = await pending;
+
+      expect(repository.settingsReads, 2);
+      expect(inLockResult.count, 1);
+      expect(pendingResult.count, 1);
+    });
+
+    test('reschedule をロックの中から呼ぶと AssertionError になり、固まらない', () async {
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('ほかの処理', () async {
+        await release.future;
+        expect(() => PreAlarmRescheduleService.reschedule(), throwsA(isA<AssertionError>()));
+      });
+      final pending = PreAlarmRescheduleService.reschedule();  // ロック待ち（中から呼ぶとこれを待って固まるはずのもの）
+
+      release.complete();
+      await holder;
+      final result = await pending;
+
+      expect(repository.settingsReads, 1);
+      expect(result.count, 1);
     });
   });
 }
