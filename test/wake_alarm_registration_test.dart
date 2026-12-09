@@ -5,14 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
+import 'package:shiftsleep/models/sleep_record.dart';
+import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
+import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/manual_wake_service.dart';
 import 'package:shiftsleep/services/wake_alarm_choice.dart';
 import 'package:shiftsleep/services/wake_alarm_registration_service.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';
+import 'package:shiftsleep/widgets/sleep_button.dart';
 
 const _alarmChannel = MethodChannel('com.sakizoapps.shiftsleep/alarm');
 const _notificationChannel = MethodChannel('dexterous.com/flutter/local_notifications');
@@ -538,6 +545,193 @@ void main() {
       expect(armedIds, {_id(realToday, 0)});
     });
   });
+
+  // N258 2/5（D2）：眠るときに、起きて取り消した pre の記録を消す（N19 の保険の pre を守る）
+  group('起きて取り消した pre の記録を消す', () {
+    /// 今日（テストの now の日）の 14:30 の pre（workShift の 15:00 開始・30 分前）を取り消したという記録
+    String todayMemory() => encodeWakeCancelledPre((date: day, preAt: DateTime(day.year, day.month, day.day, 14, 30)));
+
+    Future<bool> hasMemory() async => (await SharedPreferences.getInstance()).containsKey(wakeCancelledPreKey);
+
+    test('記録があれば消す', () async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: todayMemory()});
+
+      await register();
+
+      expect(await hasMemory(), isFalse);
+    });
+
+    test('アラームが OFF でも消す', () async {
+      SharedPreferences.setMockInitialValues({
+        wakeCancelledPreKey: todayMemory(),
+        'is_alarm_enabled': false,
+      });
+
+      final result = await register();
+
+      expect(result.alarmDisabled, isTrue);
+      expect(await hasMemory(), isFalse);
+    });
+
+    test('記録がなくても今までどおり登録する', () async {
+      workShift();
+
+      final result = await register();
+
+      expect(result.plan, WakeAlarmPlan.preOnly);
+      expect(scheduledIds, [preId]);
+      expect(await hasMemory(), isFalse);
+    });
+
+    test('仮眠：起きて取り消した今日の pre の記録があっても、保険として pre を登録し、記録は消す', () async {
+      workShift();
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: todayMemory()});
+
+      final result = await register();
+
+      expect(result.plan, WakeAlarmPlan.preOnly);
+      expect(scheduledIds, [preId]);
+      expect(await hasMemory(), isFalse);
+    });
+
+    for (final throws in [false, true]) {
+      test('消すのが${throws ? '例外' : ' false'}でも登録は続ける', () async {
+        workShift();
+        final store = _FailingRemoveStore({wakeCancelledPreKey: todayMemory()});
+        (throws ? store.throwRemoveKeys : store.failRemoveKeys).add(wakeCancelledPreKey);
+        SharedPreferencesStorePlatform.instance = store;
+        SharedPreferences.resetStatic();
+
+        final result = await register();
+
+        expect(result.plan, WakeAlarmPlan.preOnly);
+        expect(scheduledIds, [preId]);
+        expect(result.preError, isNull);
+        expect(store.hasKey(wakeCancelledPreKey), isTrue);
+      });
+    }
+
+    test('forgetWakeCancelledPre：記録を消す', () async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: todayMemory()});
+
+      await WakeAlarmRegistrationService.forgetWakeCancelledPre();
+
+      expect(await hasMemory(), isFalse);
+    });
+
+    test('forgetWakeCancelledPre：記録がなければ何もしない（ほかのキーも消さない）', () async {
+      SharedPreferences.setMockInitialValues({'is_alarm_enabled': false});
+
+      await WakeAlarmRegistrationService.forgetWakeCancelledPre();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(wakeCancelledPreKey), isFalse);
+      expect(prefs.getBool('is_alarm_enabled'), isFalse);
+    });
+
+    for (final throws in [false, true]) {
+      test('forgetWakeCancelledPre：消すのが${throws ? '例外' : ' false'}でも例外を投げない', () async {
+        final store = _FailingRemoveStore({wakeCancelledPreKey: todayMemory()});
+        (throws ? store.throwRemoveKeys : store.failRemoveKeys).add(wakeCancelledPreKey);
+        SharedPreferencesStorePlatform.instance = store;
+        SharedPreferences.resetStatic();
+
+        await expectLater(WakeAlarmRegistrationService.forgetWakeCancelledPre(), completes);
+
+        expect(store.hasKey(wakeCancelledPreKey), isTrue);
+      });
+    }
+  });
+
+  // N258 2/5（案 1）：「今から寝る」は OFF だと register を呼ばないので、SleepButton でも記録を消す
+  group('「今から寝る」で起きて取り消した pre の記録を消す', () {
+    Widget app(SleepProvider provider) => ChangeNotifierProvider<SleepProvider>.value(
+          value: provider,
+          child: const MaterialApp(home: Scaffold(body: SleepButton())),
+        );
+
+    Future<void> tapSleep(WidgetTester tester, SleepProvider provider) async {
+      await tester.pumpWidget(app(provider));
+      await tester.tap(find.byType(SleepButton));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+    }
+
+    Future<bool> hasMemory(WidgetTester tester) async =>
+        (await tester.runAsync(() async => (await SharedPreferences.getInstance()).containsKey(wakeCancelledPreKey)))!;
+
+    final memory = encodeWakeCancelledPre((date: day, preAt: DateTime(day.year, day.month, day.day, 14, 30)));
+
+    testWidgets('アラームが OFF のまま「今から寝る」を押しても、記録を消す', (tester) async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memory, 'is_alarm_enabled': false});
+
+      await tapSleep(tester, _SleepStartProvider());
+
+      expect(await hasMemory(tester), isFalse);
+      expect(scheduledIds, isEmpty);
+    });
+
+    testWidgets('睡眠の記録を保存できなければ（起きたまま）、記録は残す', (tester) async {
+      SharedPreferences.setMockInitialValues({wakeCancelledPreKey: memory, 'is_alarm_enabled': false});
+
+      await tapSleep(tester, _SleepStartProvider(insertError: Exception('disk full')));
+
+      expect(await hasMemory(tester), isTrue);
+    });
+  });
+}
+
+/// N258 2/5：「今から寝る」のウィジェットテスト用。記録の保存だけを偽物にする（DB に触らない）
+class _SleepStartProvider extends SleepProvider {
+  _SleepStartProvider({this.insertError}) : super(SleepRepository());
+
+  final Object? insertError;
+
+  @override
+  bool get isSleepStateRestored => true;
+
+  @override
+  Future<void> insertSleepRecord(SleepRecord record, {int? shiftId}) async {
+    if (insertError != null) throw insertError!;
+  }
+}
+
+/// N258 2/5：指定のキーの remove が false を返すか例外を投げるストア
+class _FailingRemoveStore extends SharedPreferencesStorePlatform {
+  _FailingRemoveStore(Map<String, Object> initial)
+      : data = {for (final entry in initial.entries) 'flutter.${entry.key}': entry.value};
+
+  final Map<String, Object> data;
+  final Set<String> failRemoveKeys = {};
+  final Set<String> throwRemoveKeys = {};
+
+  bool hasKey(String key) => data.containsKey('flutter.$key');
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    data[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    final plainKey = key.substring('flutter.'.length);
+    if (throwRemoveKeys.contains(plainKey)) throw PlatformException(code: 'REMOVE_FAILED');
+    if (failRemoveKeys.contains(plainKey)) return false;
+    data.remove(key);
+    return true;
+  }
+
+  @override
+  Future<bool> clear() async {
+    data.clear();
+    return true;
+  }
+
+  @override
+  Future<Map<String, Object>> getAll() async => Map.of(data);
 }
 
 int _id(DateTime date, int type) {

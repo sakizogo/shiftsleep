@@ -3,6 +3,7 @@
 // 「今から寝る」と、睡眠中の起床時刻の変更・「設定を保存」から呼ぶ
 // 判定は wake_alarm_choice.dart の純粋な関数。知らせるのは呼び出し元（wakeAlarmMessages）
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
@@ -10,6 +11,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/manual_wake_service.dart';
 import 'package:shiftsleep/services/next_shift.dart';
 import 'package:shiftsleep/services/wake_alarm_choice.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 2/5
 
 class WakeAlarmRegistrationService {
   static ShiftRepository _shiftRepository = ShiftRepository();
@@ -31,6 +33,10 @@ class WakeAlarmRegistrationService {
     required bool vibrateOnMain,
     bool settingsReadFailed = false,
   }) async {
+    // N258 2/5（D2）：眠るので、起きて取り消した pre の記録を消す（N19 の保険の pre を、あとの登録し直しでも残すため）
+    // 呼ばれるのは睡眠中だけ（「今から寝る」・睡眠中の設定の保存・毎日の切り替え）。OFF の確認より前に消す
+    // 「今から寝る」はアラームが OFF だとここを通らないので、SleepButton でも先に消す
+    await forgetWakeCancelledPre();
     final manualWakeAt = await ManualWakeService.getActive();
 
     if (!await AlarmService.isAlarmEnabled()) {
@@ -109,6 +115,23 @@ class WakeAlarmRegistrationService {
       patternMissing: read.missing,
       todayWorkStartAt: todayWorkStartAt(now: now, pattern: read.pattern),
     );
+  }
+
+  /// N258 2/5：起きて取り消した pre の記録（wakeCancelledPreKey）を消す（眠るとき。D2）
+  /// register の最初と、「今から寝る」（SleepButton。アラームの ON / OFF にかかわらず）から呼ぶ
+  /// 記録がなければ何もしない。消せなくても（false・例外）例外は投げない（debugPrint だけ）
+  static Future<void> forgetWakeCancelledPre() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!prefs.containsKey(wakeCancelledPreKey)) return;
+      if (await prefs.remove(wakeCancelledPreKey)) {
+        debugPrint('🧹 [WakeAlarmRegistration] 起きて取り消した pre の記録を消しました');
+      } else {
+        debugPrint('⚠️ [WakeAlarmRegistration] 起きて取り消した pre の記録を消せませんでした（false）');
+      }
+    } catch (e) {
+      debugPrint('❌ [WakeAlarmRegistration] 起きて取り消した pre の記録を消せませんでした: $e');
+    }
   }
 
   /// 今日のシフトのパターンを読む。シフトなし・休日 → pattern が null

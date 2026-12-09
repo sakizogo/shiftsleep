@@ -8,6 +8,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/manual_wake_service.dart';
 import 'package:shiftsleep/services/pattern_usage.dart';
 import 'package:shiftsleep/services/sleep_preference_service.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 2/5
 import 'package:shiftsleep/services/wake_pre_cancel.dart';
 
 /// N19：起床はできたがアラームを取り消せなかったときの文言
@@ -261,6 +262,9 @@ class WakeUpService {
           debugPrint('[WakeUpService] ❌ 起床の日の pre を取り消せませんでした: $e');
           cancelled = false;
         }
+        // N258 2/5：取り消すと決めた pre（欄の日付・鳴る時刻）を覚え、あとの登録し直しで戻さない
+        // 取り消しの成否は問わない（失敗した pre はもともと予約に残っている）。いつも上書き
+        await _rememberWakeCancelledPre((date: wakeUpDate, preAt: preAlarmAt!));
       }
     }
     try {
@@ -271,6 +275,22 @@ class WakeUpService {
       cancelled = false;
     }
     return cancelled;
+  }
+
+  /// N258 2/5：起きて取り消した pre を SharedPreferences（wakeCancelledPreKey）に書く
+  /// 書けなくても（false・例外）起床は止めず、取り消しの結果も変えない（debugPrint だけ）
+  static Future<void> _rememberWakeCancelledPre(WakeCancelledPre memory) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setString(wakeCancelledPreKey, encodeWakeCancelledPre(memory));
+      if (saved) {
+        debugPrint('[WakeUpService] 📝 起きて取り消した pre を覚えました（欄 ${memory.date}、鳴る ${memory.preAt}）');
+      } else {
+        debugPrint('[WakeUpService] ⚠️ 起きて取り消した pre を覚えられませんでした（書き込みが false）');
+      }
+    } catch (e) {
+      debugPrint('[WakeUpService] ❌ 起きて取り消した pre を覚えられませんでした: $e');
+    }
   }
 
   /// N180 2/3：起きた日の欄の pre が鳴る時刻（registeredPreAlarmAt）を DB から読む

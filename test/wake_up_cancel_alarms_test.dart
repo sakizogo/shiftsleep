@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shiftsleep/constants/shift_enums.dart';
 import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
@@ -13,6 +14,7 @@ import 'package:shiftsleep/models/sleep_record.dart';
 import 'package:shiftsleep/providers/sleep_provider.dart';
 import 'package:shiftsleep/repositories/sleep_repository.dart';
 import 'package:shiftsleep/services/next_shift.dart';
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';
 import 'package:shiftsleep/services/wake_up_service.dart';
 import 'package:shiftsleep/widgets/sleep_button.dart';
 
@@ -20,6 +22,42 @@ import 'fakes/fake_shift_repository.dart';
 
 const _alarmChannel = MethodChannel('com.sakizoapps.shiftsleep/alarm');
 const _notificationChannel = MethodChannel('dexterous.com/flutter/local_notifications');
+
+/// N258 2/5：指定のキーの書き込みが false を返すか例外を投げるストア
+class _FailingWriteStore extends SharedPreferencesStorePlatform {
+  _FailingWriteStore(Map<String, Object> initial)
+      : data = {for (final entry in initial.entries) 'flutter.${entry.key}': entry.value};
+
+  final Map<String, Object> data;
+  final Set<String> failSetKeys = {};
+  final Set<String> throwSetKeys = {};
+
+  bool hasKey(String key) => data.containsKey('flutter.$key');
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    final plainKey = key.substring('flutter.'.length);
+    if (throwSetKeys.contains(plainKey)) throw PlatformException(code: 'SET_FAILED');
+    if (failSetKeys.contains(plainKey)) return false;
+    data[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    data.remove(key);
+    return true;
+  }
+
+  @override
+  Future<bool> clear() async {
+    data.clear();
+    return true;
+  }
+
+  @override
+  Future<Map<String, Object>> getAll() async => Map.of(data);
+}
 
 /// DB の偽物（メモリの Map に持つ）
 class _FakeRepository extends SleepRepository {
@@ -85,12 +123,18 @@ void main() {
   late bool failNotificationCancel;
 
   /// 記録 record-1 で睡眠中の状態を作り、Provider に復元する
-  Future<SleepProvider> sleepingProvider(DateTime start, {DateTime? stoppedAt}) async {
+  /// N258 2/5：extra は SharedPreferences に先に入れておく値（前の記録など）
+  Future<SleepProvider> sleepingProvider(
+    DateTime start, {
+    DateTime? stoppedAt,
+    Map<String, Object> extra = const {},
+  }) async {
     repository.records['record-1'] = _record(start);
     SharedPreferences.setMockInitialValues({
       'sleep_start_time_ms': start.millisecondsSinceEpoch,
       'current_sleep_record_id': 'record-1',
       if (stoppedAt != null) 'alarm_stopped_at_ms': stoppedAt.millisecondsSinceEpoch,
+      ...extra,
     });
     final provider = SleepProvider(repository);
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -368,5 +412,121 @@ void main() {
       expect(find.text(alarmCancelFailedText), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
     });
+  });
+
+  // N258 2/5：起きて取り消すと決めた pre（欄の日付・鳴る時刻）を覚える
+  // 起きる時刻は昨日に固定する（日付や時刻が実際の時計で変わらないように）
+  group('起きて取り消した pre を覚える', () {
+    final yesterday = _dateOnly(DateTime.now()).subtract(const Duration(days: 1));
+    DateTime at(int hour, int minute) => DateTime(yesterday.year, yesterday.month, yesterday.day, hour, minute);
+
+    Future<WakeUpResult> wakeAt(DateTime wakeUpTime, {Map<String, Object> extra = const {}}) async {
+      final provider = await sleepingProvider(wakeUpTime.subtract(const Duration(hours: 7)), extra: extra);
+      return WakeUpService.wakeUp(provider, wakeUpTime);
+    }
+
+    Future<WakeCancelledPre?> remembered() async {
+      final prefs = await SharedPreferences.getInstance();
+      return decodeWakeCancelledPre(prefs.getString(wakeCancelledPreKey));
+    }
+
+    test('3 時間以内の pre を取り消したら、欄の日付と鳴る時刻を覚える', () async {
+      workShift(const TimeOfDay(hour: 9, minute: 30));  // pre 9:00
+
+      await wakeAt(at(6, 0));
+
+      expect(cancelledIds, contains(_preId(yesterday)));
+      final memory = await remembered();
+      expect(memory?.date, yesterday);
+      expect(memory?.preAt, at(9, 0));
+    });
+
+    test('夜勤前の仮眠（pre が 6 時間後で残す）なら覚えない', () async {
+      workShift(const TimeOfDay(hour: 23, minute: 30));
+
+      await wakeAt(at(17, 0));
+
+      expect(await remembered(), isNull);
+    });
+
+    test('シフトがない・設定やシフトを読めないときは覚えない', () async {
+      shiftRepository.rows = [];
+      await wakeAt(at(6, 0));
+      expect(await remembered(), isNull);
+
+      shiftRepository.failRead = true;
+      await wakeAt(at(6, 0));
+      expect(await remembered(), isNull);
+    });
+
+    test('AlarmManager の取り消しに失敗しても覚える（取り消しの結果は false のまま）', () async {
+      failNativeCancel = true;
+      workShift(const TimeOfDay(hour: 9, minute: 30));
+
+      expect((await wakeAt(at(6, 0))).alarmsCancelled, isFalse);
+
+      expect((await remembered())?.preAt, at(9, 0));
+    });
+
+    test('前の記録があっても上書きする', () async {
+      workShift(const TimeOfDay(hour: 9, minute: 30));
+      final old = encodeWakeCancelledPre((date: DateTime(2026, 1, 1), preAt: DateTime(2026, 1, 1, 8, 0)));
+
+      await wakeAt(at(6, 0), extra: {wakeCancelledPreKey: old});
+
+      final memory = await remembered();
+      expect(memory?.date, yesterday);
+      expect(memory?.preAt, at(9, 0));
+    });
+
+    test('N180 3/3：21:00 に起き、起きた日の欄の 0:00 勤務の pre（その日の 23:00）を覚える', () async {
+      workShift(const TimeOfDay(hour: 0, minute: 0), minutes: 60);
+
+      await wakeAt(at(21, 0));
+
+      final memory = await remembered();
+      expect(memory?.date, yesterday);
+      expect(memory?.preAt, at(23, 0));
+    });
+
+    test('通知の「停止」でも、押した日の欄の pre を覚える', () async {
+      final now = DateTime.now();
+      final today = _dateOnly(now);
+      final provider = await sleepingProvider(now.subtract(const Duration(hours: 8)), stoppedAt: now);
+
+      expect(await WakeUpService.processPendingAlarmStop(provider), PendingAlarmStopResult.woke);
+
+      final memory = await remembered();
+      final expectedPreAt = shiftStartDateTime(today, shiftRepository.pattern!.startTime!)
+          .subtract(Duration(minutes: shiftRepository.settings!.alarmTimeBeforeShift));
+      expect(memory?.date, today);
+      expect(memory?.preAt, expectedPreAt);
+    });
+
+    for (final throws in [false, true]) {
+      test('覚える書き込みが${throws ? '例外' : ' false'}でも起床は最後まで進み、取り消しの結果は変えない', () async {
+        workShift(const TimeOfDay(hour: 9, minute: 30));
+        final start = at(6, 0).subtract(const Duration(hours: 7));
+        repository.records['record-1'] = _record(start);
+        final store = _FailingWriteStore({
+          'sleep_start_time_ms': start.millisecondsSinceEpoch,
+          'current_sleep_record_id': 'record-1',
+        });
+        (throws ? store.throwSetKeys : store.failSetKeys).add(wakeCancelledPreKey);
+        SharedPreferencesStorePlatform.instance = store;
+        SharedPreferences.resetStatic();
+        final provider = SleepProvider(repository);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await provider.initializeSleepState();
+
+        final result = await WakeUpService.wakeUp(provider, at(6, 0));
+
+        expect(result.alarmsCancelled, isTrue);
+        expect(cancelledIds, contains(_preId(yesterday)));
+        expect(provider.isSleepingNow, isFalse);
+        expect(repository.records['record-1']!.durationMinutes, greaterThan(0));
+        expect(store.hasKey(wakeCancelledPreKey), isFalse);
+      });
+    }
   });
 }
