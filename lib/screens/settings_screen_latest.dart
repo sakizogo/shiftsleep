@@ -1662,7 +1662,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     print('✅ Step 6️⃣ すべて完了！');
   }
 
-  // N125：分数が変わっていてアラームが ON なら、DB の今日〜CalendarRange の終わりの pre を取り消し、
+  // N125：分数が変わっていてアラームが ON なら、DB の昨日〜CalendarRange の終わりの pre を取り消し、
   //    新しい分数が 1 以上なら登録し直す。main には触らない。分数が同じ・OFF なら none
   //    N239 5a：中身は PreMinutesChangeService.apply に移した（動きは同じ）
   Future<PreMinutesChangeResult> _applyPreMinutesChange(

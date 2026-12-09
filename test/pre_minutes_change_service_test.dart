@@ -5,6 +5,10 @@
 // アラームの MethodChannel は偽物で、取り消し・登録を順番に記録する。ON/OFF は SharedPreferences のモック
 // 分数の保存は呼び出し元で先に行うので、偽物の DB の分数は「保存後の分数」にしておく
 // 実際の時計で「過去」と判定されないよう、出勤日は明後日以降にする（取り消しの範囲を見るときだけ昨日）
+// N239 5b：reschedule・確定と重なるテストは、最後に残っている予約（reservations）と、取り消し・登録の順番（alarmLog）で確かめる
+//   R を止める関門は getAllPatterns（シフトを読んだあと・登録する前）。最後の予約を先に、途中の確かめをあとに見る
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -15,6 +19,7 @@ import 'package:shiftsleep/models/app_settings.dart';
 import 'package:shiftsleep/models/shift_pattern_model.dart';
 import 'package:shiftsleep/repositories/shift_repository.dart';
 import 'package:shiftsleep/services/alarm_reschedule.dart';
+import 'package:shiftsleep/services/confirm_shifts_service.dart';
 import 'package:shiftsleep/services/pre_alarm_lock.dart';
 import 'package:shiftsleep/services/pre_alarm_reschedule_service.dart';
 import 'package:shiftsleep/services/pre_minutes_change_service.dart';
@@ -37,6 +42,12 @@ class _FakeShiftRepository extends ShiftRepository {
   int settingsReads = 0;  // 設定を読んだ回数（reschedule だけが読む）
   List<Map<String, dynamic>> rows = [];
   List<ShiftPatternModel> patterns = [];
+  // N239 5b
+  Completer<void>? rowsGate;  // 次にシフトを読む 1 回だけ、ここで止める
+  int patternsReads = 0;  // getAllPatterns を読み始めた回数
+  Completer<void>? patternsGate;  // 次に getAllPatterns を読む 1 回だけ、ここで止める（R が古いシフトを読んで、まだ登録していない）
+  int replaceCalls = 0;  // 確定の replaceAllShifts
+  Completer<void>? replaceGate;  // replaceAllShifts の、行を差し替える前に止める
 
   @override
   Future<AppSettings?> getAppSettings(String userId) async {
@@ -49,6 +60,9 @@ class _FakeShiftRepository extends ShiftRepository {
   @override
   Future<List<Map<String, dynamic>>> getShiftsForDateRange(DateTime startDate, DateTime endDate) async {
     rowsReads++;
+    final gate = rowsGate;
+    rowsGate = null;
+    if (gate != null) await gate.future;
     if (failRows) throw Exception('shifts read failed');
     final first = _dateStr(startDate);
     final last = _dateStr(endDate);
@@ -59,7 +73,32 @@ class _FakeShiftRepository extends ShiftRepository {
   }
 
   @override
-  Future<List<ShiftPatternModel>> getAllPatterns() async => patterns;
+  Future<List<ShiftPatternModel>> getAllPatterns() async {
+    patternsReads++;
+    final gate = patternsGate;
+    patternsGate = null;
+    if (gate != null) await gate.future;
+    return patterns;
+  }
+
+  /// N239 5b：確定が書く（行を patternMap で差し替え、古い行を返す）
+  @override
+  Future<List<({String shiftDate, String? patternId})>> replaceAllShifts(
+    Map<DateTime, ShiftPatternModel?> shiftMap, {
+    List<({DateTime date, double? days})> vacationChanges = const [],
+  }) async {
+    replaceCalls++;
+    final gate = replaceGate;
+    if (gate != null) await gate.future;
+    final old = [
+      for (final row in rows) (shiftDate: row['shift_date'] as String, patternId: row['pattern_id'] as String?),
+    ];
+    rows = [
+      for (final entry in shiftMap.entries)
+        if (entry.value != null) {'shift_date': _dateStr(entry.key), 'pattern_id': entry.value!.id},
+    ];
+    return old;
+  }
 }
 
 void main() {
@@ -70,6 +109,7 @@ void main() {
   late Map<int, int> reservations;  // 最後に残っている予約（ID → 鳴る時刻）
   late Set<int> failCancelIds;  // この ID の取り消しでネイティブが失敗する（cancelPreAlarm は false）
   late Map<int, String> scheduleErrorById;  // この ID の登録でネイティブが返すエラーコード
+  late List<({String kind, int id, int? atMs})> alarmLog;  // N239 5b：取り消し（cancel）・登録（schedule）を順番に
 
   final real = DateTime.now();
   final yesterday = DateTime(real.year, real.month, real.day - 1);
@@ -103,6 +143,7 @@ void main() {
     PreAlarmRescheduleService.savedAlarmIdsForTest = () async => reservations.keys.toList()..sort();
     failCancelIds = {};
     scheduleErrorById = {};
+    alarmLog = [];
     SharedPreferences.setMockInitialValues({});  // アラームは ON（キーなし）
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_alarmChannel, (call) async {
@@ -113,10 +154,12 @@ void main() {
         final code = scheduleErrorById[id];
         if (code != null) throw PlatformException(code: code);
         reservations[id] = args['timestampMs'] as int;
+        alarmLog.add((kind: 'schedule', id: id, atMs: args['timestampMs'] as int));
       } else if (call.method == 'cancelAlarmWithAlarmManager') {
         events.add('cancel:$id');
         if (failCancelIds.contains(id)) throw PlatformException(code: 'CANCEL_FAILED');
         reservations.remove(id);
+        alarmLog.add((kind: 'cancel', id: id, atMs: null));
       }
       return null;
     });
@@ -226,5 +269,125 @@ void main() {
     expect(readFailed.readFailed, isTrue);
     expect(readFailed.count, 0);
     expect(readFailed.errorCode, isNull);
+  });
+
+  // N239 5b（D10）：分数の変更と reschedule・確定が重なっても、最後の予約は新しい分数のとおりになる
+  // どのテストも、分数の変更の前は d1（15:00 開始）に 30 分前（14:30）の pre が予約されている
+  group('reschedule・確定と重なったとき', () {
+    /// 条件が成り立つまで待つ（止まったら失敗にする）
+    Future<void> waitUntil(bool Function() condition) async {
+      for (var i = 0; i < 200 && !condition(); i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(condition(), isTrue);
+    }
+
+    test('0 にしたとき、30 分を読んで止まっている R と重なっても、最後の予約に d1 は残らない', () async {
+      final gate = Completer<void>();
+      repository.patternsGate = gate;
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await waitUntil(() => repository.patternsReads == 1);  // R は 30 分と d1 の出勤を読んだ
+
+      repository.minutes = 0;  // 呼び出し元が 0 を保存した
+      final applying = apply(30, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final cancelsWhileRWaiting = events.where((e) => e.startsWith('cancel:')).length;
+
+      gate.complete();
+      await rescheduling;
+      final result = await applying;
+
+      expect(reservations.containsKey(_preId(d1)), isFalse);  // 0 にしたので鳴らない
+      expect(cancelsWhileRWaiting, 0);  // R が終わるまで取り消さなかった
+      expect(result.action, PreMinutesAction.cancelOnly);
+    });
+
+    test('60 分にしたとき、30 分を読んで止まっている R と重なっても、最後の d1 は 14:00 で、取り消しのあとに 14:30 で登録しない', () async {
+      final gate = Completer<void>();
+      repository.patternsGate = gate;
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await waitUntil(() => repository.patternsReads == 1);
+
+      repository.minutes = 60;
+      final applying = apply(30, 60);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final cancelsWhileRWaiting = events.where((e) => e.startsWith('cancel:')).length;
+
+      gate.complete();
+      await rescheduling;
+      final result = await applying;
+
+      expect(reservations[_preId(d1)], at(d1, 14, 0));
+      // 最後の予約は、ロックがなくても後から走る R が 60 分で登録し直して 14:00 になるため、順番も見る（H8）
+      final firstCancel = alarmLog.indexWhere((entry) => entry.kind == 'cancel' && entry.id == _preId(d1));
+      expect(firstCancel, isNot(-1));
+      final d1SchedulesAfterCancel = [
+        for (final entry in alarmLog.skip(firstCancel + 1))
+          if (entry.kind == 'schedule' && entry.id == _preId(d1)) entry.atMs,
+      ];
+      expect(d1SchedulesAfterCancel, everyElement(at(d1, 14, 0)));
+      expect(cancelsWhileRWaiting, 0);
+      expect(result.count, 1);
+    });
+
+    test('0 にしたとき、30 分を読んだ確定がロックを持っていても、最後の予約に d1 は残らない', () async {
+      final gate = Completer<void>();
+      repository.replaceGate = gate;
+      final confirming = ConfirmShiftsService.confirm(repository: repository, patternMap: {d1: work});
+      await waitUntil(() => repository.replaceCalls == 1);  // 確定は 30 分を読んで、書く手前で止まっている
+
+      repository.minutes = 0;
+      final applying = apply(30, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final rowsReadsWhileConfirming = repository.rowsReads;
+
+      gate.complete();
+      final confirmed = await confirming;
+      await applying;
+
+      expect(reservations.containsKey(_preId(d1)), isFalse);
+      expect(confirmed.status, ConfirmShiftsStatus.saved);
+      expect(rowsReadsWhileConfirming, 0);  // 確定が終わるまでシフトを読まなかった
+    });
+
+    test('ロック待ちの R（まだ読んでいない）と重なっても、最後の d1 は新しい分数（14:00）', () async {
+      final release = Completer<void>();
+      final holder = PreAlarmLock.run('ほかの処理', () => release.future);
+      final rescheduling = PreAlarmRescheduleService.reschedule();  // ロック待ち（まだ読んでいない）
+
+      repository.minutes = 60;
+      final applying = apply(30, 60);
+
+      release.complete();
+      await holder;
+      final rescheduled = await rescheduling;
+      final result = await applying;
+
+      expect(reservations[_preId(d1)], at(d1, 14, 0));
+      expect(rescheduled.count, 1);  // ロック待ちの R も、保存のあとの 60 分を読んだ
+      expect(result.count, 1);
+      expect(repository.settingsReads, 2);  // R と、分数の変更の中の登録し直し
+    });
+
+    test('分数の変更がロックを持っている間は、R は読み始めない', () async {
+      final gate = Completer<void>();
+      repository
+        ..minutes = 60
+        ..rowsGate = gate;
+      final applying = apply(30, 60);
+      await waitUntil(() => repository.rowsReads == 1);  // 分数の変更がシフトを読もうとして止まっている
+
+      final rescheduling = PreAlarmRescheduleService.reschedule();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final settingsReadsWhileApplying = repository.settingsReads;
+
+      gate.complete();
+      await applying;
+      await rescheduling;
+
+      expect(reservations[_preId(d1)], at(d1, 14, 0));
+      expect(settingsReadsWhileApplying, 0);  // R はまだ読んでいなかった
+      expect(repository.settingsReads, 2);  // 分数の変更の中の登録し直しと、そのあとの R
+    });
   });
 }
