@@ -65,3 +65,8 @@ bool isPreCancelledOnWake(WakeCancelledPre? memory, DateTime date, DateTime preA
   if (memory == null || isWakeCancelledPreExpired(memory, now)) return false;
   return _dateOnly(memory.date) == _dateOnly(date) && _minuteOnly(memory.preAt) == _minuteOnly(preAt);
 }
+
+/// N258 4/5：確定で、この欄の pre を起きて取り消したので登録しないか（true=登録しない）
+/// 鳴る時刻は startAt − minutes（確定の登録・コミット 2・3 と同じ式。startAt は 0:00〜4:59 開始なら翌日）
+bool confirmPreSkippedByWake(WakeCancelledPre? memory, DateTime date, DateTime startAt, int minutes, DateTime now) =>
+    isPreCancelledOnWake(memory, date, startAt.subtract(Duration(minutes: minutes)), now);

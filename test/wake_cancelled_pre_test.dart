@@ -108,4 +108,53 @@ void main() {
       expect(decodeWakeCancelledPre('{"date":"2027-02-29","preAtMs":1}'), isNull);
     });
   });
+
+  // N258 4/5：確定での判定（鳴る時刻 = startAt − 分数）
+  group('confirmPreSkippedByWake', () {
+    final startAt = DateTime(2026, 12, 10, 9, 0);  // 9:00 開始・30 分前 → 8:30（memory と同じ）
+
+    test('同じ日・同じ時刻なら見送る（true）', () {
+      expect(confirmPreSkippedByWake(memory, date, startAt, 30, now), isTrue);
+    });
+
+    test('開始時刻を変えたら登録する', () {
+      expect(confirmPreSkippedByWake(memory, date, DateTime(2026, 12, 10, 10, 0), 30, now), isFalse);
+      expect(confirmPreSkippedByWake(memory, date, DateTime(2026, 12, 10, 17, 0), 30, now), isFalse);
+    });
+
+    test('分数を変えたら登録する', () {
+      expect(confirmPreSkippedByWake(memory, date, startAt, 60, now), isFalse);
+      expect(confirmPreSkippedByWake(memory, date, startAt, 15, now), isFalse);
+    });
+
+    test('開始と分数が両方変わっても、鳴る時刻が同じなら見送る', () {
+      expect(confirmPreSkippedByWake(memory, date, DateTime(2026, 12, 10, 9, 30), 60, now), isTrue);
+    });
+
+    test('日が違えば登録する', () {
+      expect(confirmPreSkippedByWake(memory, DateTime(2026, 12, 11), startAt, 30, now), isFalse);
+      expect(confirmPreSkippedByWake(memory, DateTime(2026, 12, 9), startAt, 30, now), isFalse);
+    });
+
+    test('記録がない・鳴る時刻を過ぎていれば登録する', () {
+      expect(confirmPreSkippedByWake(null, date, startAt, 30, now), isFalse);
+      expect(confirmPreSkippedByWake(memory, date, startAt, 30, preAt), isFalse);
+      expect(confirmPreSkippedByWake(memory, date, startAt, 30, DateTime(2026, 12, 10, 9, 0)), isFalse);
+    });
+
+    test('0:00〜4:59 開始（startAt が翌日）でも、欄の日付と鳴る時刻の組で比べる', () {
+      final WakeCancelledPre nextDay = (date: date, preAt: DateTime(2026, 12, 11, 0, 30));
+      final lateNow = DateTime(2026, 12, 10, 22, 0);
+      final nextDayStartAt = DateTime(2026, 12, 11, 1, 0);  // 12/10 の欄・1:00 開始
+      expect(confirmPreSkippedByWake(nextDay, date, nextDayStartAt, 30, lateNow), isTrue);
+      // 翌日の欄（12/11）に同じ鳴る時刻があっても別の pre
+      expect(confirmPreSkippedByWake(nextDay, DateTime(2026, 12, 11), nextDayStartAt, 30, lateNow), isFalse);
+    });
+
+    test('開始の前日に鳴る pre（0:10 開始・30 分前 → 前日 23:40）も同じ式で比べる', () {
+      final WakeCancelledPre crossing = (date: date, preAt: DateTime(2026, 12, 10, 23, 40));
+      final lateNow = DateTime(2026, 12, 10, 21, 0);
+      expect(confirmPreSkippedByWake(crossing, date, DateTime(2026, 12, 11, 0, 10), 30, lateNow), isTrue);
+    });
+  });
 }

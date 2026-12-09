@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';  // N258 4/5
 import 'package:shiftsleep/constants/calendar_range.dart';
 import 'package:shiftsleep/constants/colors.dart';
 import 'package:shiftsleep/constants/dimensions.dart';
@@ -10,6 +11,7 @@ import 'package:shiftsleep/services/alarm_service.dart';
 import 'package:shiftsleep/services/confirm_alarm_plan.dart';
 import 'package:shiftsleep/services/pre_cancel_warning.dart';  // N257 5/5
 import 'package:shiftsleep/services/shift_draft.dart';  // N140
+import 'package:shiftsleep/services/wake_cancelled_pre.dart';  // N258 4/5
 import 'shift_management_screen.dart';
 
 class ShiftDetailScreen extends StatefulWidget {
@@ -651,6 +653,24 @@ const SizedBox(height: AppDimensions.paddingLarge),
     return confirmed == true && mounted;
   }
 
+  /// N258 4/5：起きて取り消した pre の記録（wakeCancelledPreKey）を読む（reschedule の _readWakeCancelledPre と同じ中身）
+  /// 記録がない・壊れている・読めない（例外）→ null（呼び出し元は今までどおり登録する）。例外は外に出さない
+  Future<WakeCancelledPre?> _readWakeCancelledPre() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(wakeCancelledPreKey);
+      if (raw == null) return null;
+      final memory = decodeWakeCancelledPre(raw);
+      if (memory == null) {
+        debugPrint('⚠️ [ShiftDetail] 起きて取り消した pre の記録が壊れていたため無視します');
+      }
+      return memory;
+    } catch (e) {
+      debugPrint('❌ [ShiftDetail] 起きて取り消した pre の記録を読めませんでした（今までどおり登録します）: $e');
+      return null;
+    }
+  }
+
   Future<void> _saveShiftsAndScheduleAlarms() async {
     // N133：登録の途中でタブを切り替えても結果を知らせるよう、最初の await より前に取得
     final messenger = ScaffoldMessenger.of(context);
@@ -734,6 +754,9 @@ const SizedBox(height: AppDimensions.paddingLarge),
 
     // ✅ ========== Phase 3.2 追加: アラームをスケジュール ==========
     print('⏰ アラームスケジュール開始...');
+    // N258 4/5：起きて取り消した pre（欄の日付・鳴る時刻が同じもの）は登録しない
+    // 見送りは alarmErrorCode に入れない（⚠️ を出さない）。SnackBar も変えない
+    var skippedByWake = 0;
     // N117：シフトは保存できているので、ここで例外が起きても「保存に失敗」にはせず、アラームの ⚠️ で知らせる
     try {
       // ✅ ShiftPre: 出勤前アラームの設定値は確定の前に読んだもの（N118）を使う
@@ -741,7 +764,15 @@ const SizedBox(height: AppDimensions.paddingLarge),
       if (alarmTimeBeforeShift <= 0) {
         print('ℹ️ 出勤前アラームが無効（0）のため、シフト勤務アラームは登録しません');
       } else {
+        // 記録を読めない・壊れているときは null（今までどおり登録する）
+        final wakeCancelled = plan.schedule.isEmpty ? null : await _readWakeCancelledPre();
         for (final shift in plan.schedule) {
+          if (confirmPreSkippedByWake(wakeCancelled, shift.date, shift.startAt, alarmTimeBeforeShift, confirmedAt)) {
+            debugPrint('⏭️ [ShiftDetail] 起きて取り消した pre のため登録しません'
+                '（欄 ${shift.date}、鳴る ${shift.startAt.subtract(Duration(minutes: alarmTimeBeforeShift))}）');
+            skippedByWake++;
+            continue;
+          }
           print('🔔 アラームスケジュール: ${shift.date}, 出勤時刻: ${shift.startTime.hour}:${shift.startTime.minute}');
 
           // N180 3/3：pre だけを、実際の開始（startAt。0:00〜4:59 開始は翌日）から登録する。ID は登録した日
@@ -757,7 +788,7 @@ const SizedBox(height: AppDimensions.paddingLarge),
         }
       }
       // ✅ Step1-B: 過去時刻はスキップされ得るため「完了」と断定しない
-      print('📨 アラーム登録処理を実行完了（${plan.schedule.length}件） ※登録/スキップの結果は [AlarmService] ログを参照');
+      print('📨 アラーム登録処理を実行完了（${plan.schedule.length - skippedByWake}件、起床で見送り $skippedByWake件） ※登録/スキップの結果は [AlarmService] ログを参照');
     } catch (e) {
       debugPrint('Error scheduling shift alarms: $e');
       if (alarmErrorCode != 'EXACT_ALARM_DENIED') alarmErrorCode = 'SCHEDULE_FAILED';
